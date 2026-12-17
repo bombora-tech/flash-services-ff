@@ -33,13 +33,25 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
      * data, not the parcel. "can" (Cancelled) is missing as well.
      */
     private $carrier_statuses = [
-        'arr', 'pfd', 'dep', 'rfp', 'del', 'att', 'cus', 'pb', 'ret', 'rpa', 'rej',
+        'arr', 'pfd', 'dep', 'rfp', 'att', 'cus',
         'arrived', 'prepared_for_departure', 'departed', 'in_transit', 'on_the_way', 'shipped',
-        'ready_for_pickup', 'to_pick', 'delivered', 'returned',
+        'ready_for_pickup', 'to_pick',
     ];
+
+    /**
+     * Delivered to the customer → "Doručeno" (status chosen in the settings).
+     */
+    private $delivered_statuses = [ 'del', 'delivered' ];
+
+    /**
+     * Parcel refused or returned to the sender → "Vrátilo se zpět" (status chosen in the settings).
+     * rej = Rejected, pb = Posted back, ret = Returned, rpa = Reverse packet arrived.
+     */
+    private $returned_statuses = [ 'rej', 'pb', 'ret', 'rpa', 'returned', 'rejected' ];
 
     private const STATUS_PACKED     = 'zabaleno';
     private const STATUS_IN_TRANSIT = 'arrival-shipment';
+    private const STATUS_TO_PICK    = 'to_pick';
 
     /**
      * Constructor
@@ -212,11 +224,14 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
 
         $args = [
             'limit'    => -1,
-            // Only orders that can still move forward: Zpracovává se → Zabaleno → Na cestě.
-            // Orders already "Na cestě" leave the queue, so every open order is checked in each run.
+            // Only orders that can still move forward:
+            // Zpracovává se → Zabaleno → Na cestě → Doručeno / Vrátilo se zpět.
+            // Delivered and returned orders leave the queue, so every open order is checked in each run.
             'status'   => [
                 'wc-processing',
                 'wc-' . self::STATUS_PACKED,
+                'wc-' . self::STATUS_IN_TRANSIT,
+                'wc-' . self::STATUS_TO_PICK,
             ],
             'orderby'  => 'ID',
             'order'    => 'ASC',
@@ -264,7 +279,8 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
 
     /**
      * Moves the order forward only:
-     * WMS "Hotovo" → Zabaleno, carrier took over → Na cestě. Never backwards, nothing else.
+     * Hotovo → Zabaleno, carrier took over → Na cestě, delivered → Doručeno,
+     * refused / returned → Vrátilo se zpět. Never backwards.
      */
     private function update_wc_order_status ( WC_Order $order, array $data ): array
     {
@@ -276,24 +292,32 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             'old_status' => $old_status,
         ];
 
-        if ( !in_array($old_status, [ 'processing', self::STATUS_PACKED ], true) ) {
+        $ranks = [
+            'processing'             => 0,
+            self::STATUS_PACKED      => 1,
+            self::STATUS_IN_TRANSIT  => 2,
+            self::STATUS_TO_PICK     => 2,
+        ];
+
+        if ( !isset($ranks[$old_status]) ) {
             return $result;
         }
 
-        $carrier_has_it = in_array($shipping_status, $this->carrier_statuses, true)
-                          || in_array($status, $this->carrier_statuses, true);
+        $codes  = array_filter([ $shipping_status, $status ]);
+        $target = '';
 
-        if ( $carrier_has_it ) {
-            $order->update_status(
-                self::STATUS_IN_TRANSIT,
-                sprintf('WMS: %s', '' !== $shipping_status ? $shipping_status : $status)
-            );
-            $result['new_status'] = self::STATUS_IN_TRANSIT;
-
-            return $result;
+        if ( array_intersect($codes, $this->returned_statuses) ) {
+            $target = self::get_returned_status();
+        } elseif ( array_intersect($codes, $this->delivered_statuses) ) {
+            $target = self::get_delivered_status();
+        } elseif ( array_intersect($codes, $this->carrier_statuses) ) {
+            $target = self::STATUS_IN_TRANSIT;
+        } elseif ( in_array($status, $this->done_status_aliases, true) ) {
+            $target = self::STATUS_PACKED;
         }
 
-        if ( '' !== $shipping_status && 'rpd' !== $shipping_status ) {
+        if ( '' !== $shipping_status && 'rpd' !== $shipping_status && 'can' !== $shipping_status
+             && !array_intersect([ $shipping_status ], array_merge($this->returned_statuses, $this->delivered_statuses, $this->carrier_statuses)) ) {
             $this->log(
                 'info',
                 'Unmapped WMS delivery status.',
@@ -305,12 +329,48 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             );
         }
 
-        if ( 'processing' === $old_status && in_array($status, $this->done_status_aliases, true) ) {
-            $order->update_status(self::STATUS_PACKED, sprintf('WMS: %s', $status));
-            $result['new_status'] = self::STATUS_PACKED;
+        if ( '' === $target || $target === $old_status ) {
+            return $result;
         }
 
+        // Statuses outside the workflow (Doručeno, Vrátilo se zpět) are final, so they always move forward.
+        $target_rank = $ranks[$target] ?? 3;
+
+        if ( $target_rank <= $ranks[$old_status] ) {
+            return $result;
+        }
+
+        $order->update_status($target, sprintf('WMS: %s', '' !== $shipping_status ? $shipping_status : $status));
+        $result['new_status'] = $target;
+
         return $result;
+    }
+
+    /**
+     * Order status (without "wc-") set when the WMS reports delivery. Default: Dokončeno.
+     */
+    public static function get_delivered_status (): string
+    {
+        return self::get_status_option('flash_shipping_delivered_status', 'wc-completed');
+    }
+
+    /**
+     * Order status (without "wc-") set when the parcel comes back. Default: Vrátilo se zpět.
+     */
+    public static function get_returned_status (): string
+    {
+        return self::get_status_option('flash_shipping_returned_status', 'wc-returned');
+    }
+
+    private static function get_status_option ( string $option, string $default ): string
+    {
+        $value = (string)get_option($option, $default);
+
+        if ( function_exists('wc_get_order_statuses') && !array_key_exists($value, wc_get_order_statuses()) ) {
+            $value = $default;
+        }
+
+        return preg_replace('/^wc-/', '', $value);
     }
 
     /**
