@@ -166,6 +166,7 @@ class Flash_Services
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-stock-compare.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-admin-menu.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-overview.php';
+            require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-shipping-tab.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-update-panel.php';
         }
 
@@ -233,7 +234,6 @@ class Flash_Services
             10,
             3,
         );
-        $this->loader->add_action('woocommerce_get_settings_pages', $plugin_admin, 'add_settings_page', 100, 1);
         $this->loader->add_action('admin_init', $plugin_admin, 'fetch_shipping_methods_from_api');
         $this->loader->add_action('woocommerce_admin_field_flash_services_product_search', $plugin_admin, 'render_product_search_field', 10, 1);
         $this->loader->add_action('woocommerce_admin_field_flash_services_meta_key_input', $plugin_admin, 'render_meta_key_input_field', 10, 1);
@@ -251,10 +251,11 @@ class Flash_Services
         $this->loader->add_action('admin_enqueue_scripts', $overview, 'enqueue_assets');
         $this->loader->add_filter('admin_body_class', $overview, 'add_body_class');
 
-        $admin_menu = new Flash_Services_Admin_Menu($stock_compare);
+        $admin_menu = new Flash_Services_Admin_Menu($stock_compare, new Flash_Services_Shipping_Tab());
+
+        $this->loader->add_action('admin_init', $admin_menu, 'redirect_old_settings_url', 1);
 
         $this->loader->add_action('admin_menu', $admin_menu, 'register_menu', 60);
-        $this->loader->add_filter('parent_file', $admin_menu, 'highlight_parent', 20);
         $this->loader->add_filter('submenu_file', $admin_menu, 'highlight_submenu', 20);
 
         if ( defined('FLASH_SERVICES_FILE') ) {

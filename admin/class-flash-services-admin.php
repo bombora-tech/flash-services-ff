@@ -115,7 +115,7 @@ class Flash_Services_Admin
         }
 
         echo '<div class="form-field form-field-wide fs-order-box">';
-        echo '<div class="fs-order-box__head"><strong><span class="dashicons dashicons-archive" aria-hidden="true"></span> ' . esc_html__( 'Flash WMS', 'flash-services' ) . '</strong>' . $pill . '</div>'; // Pill escaped above.
+        echo '<div class="fs-order-box__head"><strong><span class="fs-order-box__icon">' . Flash_Services_Admin_Menu::get_icon_svg( 'currentColor', 16 ) . '</span> ' . esc_html__( 'Flash WMS', 'flash-services' ) . '</strong>' . $pill . '</div>'; // Pill escaped above.
 
         if ( 'ok' === $result ) {
             echo '<p class="fs-order-box__flash fs-order-box__flash--ok">' . esc_html__( 'Stav načten ze skladu.', 'flash-services' ) . '</p>';
@@ -202,7 +202,7 @@ class Flash_Services_Admin
             $result = 'queued';
         }
 
-        $back = wp_get_referer() ?: admin_url( 'admin.php?page=wc-settings&tab=flash_shipping&section=sync' );
+        $back = wp_get_referer() ?: admin_url( 'admin.php?page=flash-wms&section=sync' );
 
         wp_safe_redirect( add_query_arg( 'flash_sync_all', $result, remove_query_arg( [ 'flash_sync_all', 'flash_test' ], $back ) ) );
         exit;
@@ -295,21 +295,6 @@ class Flash_Services_Admin
 
         wp_safe_redirect( add_query_arg( 'flash_sync_result', 'failed' === $result['result'] ? 'failed' : 'ok', $order->get_edit_order_url() ) );
         exit;
-    }
-
-    /**
-     * Registers the Flash Shipping settings page in WooCommerce.
-     */
-    public function add_settings_page( $settings ) {
-        if ( ! class_exists( 'Flash_Services_Shipping_Tab' ) ) {
-            require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-flash-services-shipping-tab.php';
-        }
-
-        if ( class_exists( 'Flash_Services_Shipping_Tab' ) ) {
-            $settings[] = new Flash_Services_Shipping_Tab();
-        }
-
-        return $settings;
     }
 
     public function render_product_search_field( $value ): void {
@@ -473,8 +458,8 @@ class Flash_Services_Admin
         $nonce         = isset( $_GET['flash_preview_nonce'] ) ? sanitize_text_field( wp_unslash( $_GET['flash_preview_nonce'] ) ) : '';
         $preview_url   = add_query_arg(
             [
-                'page'                   => 'wc-settings',
-                'tab'                    => 'flash_shipping',
+                'page'                   => 'flash-wms',
+                'section'                => 'advanced',
                 'flash_preview_order_id' => '__ORDER_ID__',
                 'flash_preview_nonce'    => wp_create_nonce( 'flash_services_preview_order_payload' ),
             ],
@@ -592,8 +577,7 @@ class Flash_Services_Admin
         $do_sync = isset( $_GET['do_sync'] ) ? sanitize_text_field( wp_unslash( $_GET['do_sync'] ) ) : '';
 
         if (
-            'wc-settings' === $page
-            && 'flash_shipping' === $tab
+            'flash-wms' === $page
             && '1' === $do_sync
         ) {
             if ( ! current_user_can( 'manage_woocommerce' ) ) {

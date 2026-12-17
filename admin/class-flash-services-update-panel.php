@@ -127,8 +127,7 @@ class Flash_Services_Update_Panel
 
         wp_safe_redirect(add_query_arg(
             [
-                'page'                => 'wc-settings',
-                'tab'                 => 'flash_shipping',
+                'page'                => 'flash-wms',
                 'section'             => 'updates',
                 'flash_update_result' => $result,
             ],

@@ -10,7 +10,7 @@
 class Flash_Services_Overview
 {
     public const TEST_OPTION   = 'flash_services_connection_test';
-    private const SETTINGS_URL = 'admin.php?page=wc-settings&tab=flash_shipping';
+    private const SETTINGS_URL = 'admin.php?page=flash-wms';
     private const STOCK_SLUG   = 'flash-services-stock';
 
     /**
@@ -43,7 +43,7 @@ class Flash_Services_Overview
         $version = defined('FLASH_SERVICES_VERSION') ? FLASH_SERVICES_VERSION : '';
 
         echo '<div class="fs-header">';
-        echo '<div class="fs-header__title"><span class="dashicons dashicons-archive" aria-hidden="true"></span>';
+        echo '<div class="fs-header__title"><span class="fs-header__icon">' . Flash_Services_Admin_Menu::get_icon_svg('currentColor', 26) . '</span>';
         echo '<div><h1>' . esc_html__('Flash WMS', 'flash-services') . '</h1>';
         echo '<p>' . esc_html__('Napojení e-shopu na sklad (Stockisimo)', 'flash-services') . '</p></div></div>';
         echo '<div class="fs-header__badges">';
@@ -409,9 +409,7 @@ class Flash_Services_Overview
     public static function is_plugin_screen (): bool
     {
         $page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
-        $tab  = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : '';
-
-        return ( 'wc-settings' === $page && 'flash_shipping' === $tab ) || self::STOCK_SLUG === $page;
+        return 'flash-wms' === $page || self::STOCK_SLUG === $page;
     }
 
     private static function is_order_screen (): bool
