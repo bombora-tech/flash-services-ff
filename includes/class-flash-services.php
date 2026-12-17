@@ -148,6 +148,7 @@ class Flash_Services
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-connector.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-product-helper.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-bundle-order-items.php';
+        require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-wms-stock.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-pickup-external-id-resolver.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-order-tracking.php';
 

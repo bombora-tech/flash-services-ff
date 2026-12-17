@@ -82,6 +82,45 @@ class Flash_Services_Bundle_Order_Items
         return true;
     }
 
+    /**
+     * True when the order item is a bundle from the "send as one product" list.
+     */
+    public function is_selected_parent ( $item, $product, array $bundle_parent_product_ids ): bool
+    {
+        return $this->is_selected_bundle_parent_item($item, $product, $bundle_parent_product_ids);
+    }
+
+    /**
+     * Returns the order items that belong to the given bundle (parent) order item.
+     *
+     * @return array<int, WC_Order_Item_Product>
+     */
+    public function get_children_for_parent ( array $items, $parent_item ): array
+    {
+        $context = [
+            'product_ids' => array_values(array_unique(array_filter([
+                absint($parent_item->get_product_id()),
+                Flash_Services_Product_Helper::get_default_product_id($parent_item->get_product_id()),
+            ]))),
+            'item_ids'    => [ absint($parent_item->get_id()) ],
+            'keys'        => array_values(array_unique(array_filter(array_map('strval', $this->get_bundle_item_keys($parent_item))))),
+        ];
+
+        $children = [];
+
+        foreach ( $items as $item ) {
+            if ( (int)$item->get_id() === (int)$parent_item->get_id() ) {
+                continue;
+            }
+
+            if ( $this->is_selected_bundle_child_item($item, $context) ) {
+                $children[] = $item;
+            }
+        }
+
+        return $children;
+    }
+
     private function is_selected_bundle_parent_item ( $item, $product, array $bundle_parent_product_ids ): bool
     {
         if ( empty($bundle_parent_product_ids) || $product->get_type() !== 'woosb' ) {
