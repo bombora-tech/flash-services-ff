@@ -25,8 +25,14 @@ class Flash_Services_Order extends Flash_Services_Connector
      */
     private const RETRY_DELAYS = [ 2, 10, 30, 60, 180 ];
 
+    /** Max. age of WMS stock data used when deciding whether to split a bundle (seconds). */
+    private const STOCK_MAX_AGE = 120;
+
     private $bundle_items;
     private $pickup_external_id_resolver;
+
+    /** Notes about bundles sent as single items, added to the order after a successful send. */
+    private $last_bundle_notes = [];
 
     public function __construct ( bool $register_hooks = true )
     {
@@ -174,6 +180,10 @@ class Flash_Services_Order extends Flash_Services_Connector
 
             if ( $is_2xx && 'Error' !== ( is_array($response) ? ( $response['result'] ?? '' ) : '' ) ) {
                 $this->mark_sent($order, sprintf('WMS: objednávka odeslána (výdejka %s).', $number));
+
+                foreach ( $this->last_bundle_notes as $bundle_note ) {
+                    $order->add_order_note($bundle_note);
+                }
 
                 return [
                         'result'  => 'Success',
@@ -336,33 +346,72 @@ class Flash_Services_Order extends Flash_Services_Connector
         $items                     = $order->get_items();
         $bundle_parent_product_ids = $this->bundle_items->get_bundle_parent_product_ids();
         $selected_bundle_contexts  = $this->bundle_items->get_selected_bundle_contexts($items, $bundle_parent_product_ids);
+        $this->last_bundle_notes   = [];
 
-        if ( $items ) {
-            foreach ( $items as $item_id => $item ) {
-                $product_id     = $item->get_product_id();
-                $variation_id   = $item->get_variation_id();
-                $sku_product_id = $variation_id ?: $product_id;
-                $product        = $item->get_product();
-
-                if ( !$product ) {
-                    continue;
-                }
-
-                if ( !$this->bundle_items->should_export_item($item, $product, $bundle_parent_product_ids, $selected_bundle_contexts) ) {
-                    continue;
-                }
-
-                $data['items'][] = [
-                        'code'   => Flash_Services_Product_Helper::get_sku($sku_product_id),
-                        'amount' => $item->get_quantity(),
-                ];
-            }
-        } else {
+        if ( !$items ) {
             return [
                     'result'  => 'Error',
                     'message' => __('Objednávka neobsahuje žádné položky.', 'flash-services'),
             ];
         }
+
+        // Optional: bundles that are not in stock in the WMS are sent as single items.
+        $bundle_plan = [];
+
+        if ( self::is_bundle_split_enabled() && !empty($selected_bundle_contexts['item_ids']) ) {
+            $bundle_plan = $this->plan_bundle_split($items, $bundle_parent_product_ids, $selected_bundle_contexts);
+
+            if ( isset($bundle_plan['error']) ) {
+                return [
+                        'result'    => 'Error',
+                        'message'   => $bundle_plan['error'],
+                        'temporary' => true,
+                ];
+            }
+        }
+
+        $planned_child_ids = [];
+
+        foreach ( $bundle_plan as $plan ) {
+            $planned_child_ids = array_merge($planned_child_ids, $plan['child_item_ids']);
+        }
+
+        foreach ( $items as $item_id => $item ) {
+            $product = $item->get_product();
+
+            if ( !$product ) {
+                continue;
+            }
+
+            if ( isset($bundle_plan[(int)$item->get_id()]) ) {
+                $plan = $bundle_plan[(int)$item->get_id()];
+
+                if ( $plan['bundles'] > 0 ) {
+                    $data['items'][] = [ 'code' => $plan['code'], 'amount' => $plan['bundles'] ];
+                }
+
+                foreach ( $plan['children'] as $child ) {
+                    $data['items'][] = [ 'code' => $child['code'], 'amount' => $child['amount'] ];
+                }
+
+                continue;
+            }
+
+            if ( in_array((int)$item->get_id(), $planned_child_ids, true) ) {
+                continue;
+            }
+
+            if ( !$this->bundle_items->should_export_item($item, $product, $bundle_parent_product_ids, $selected_bundle_contexts) ) {
+                continue;
+            }
+
+            $data['items'][] = [
+                    'code'   => $this->get_item_sku($item),
+                    'amount' => $item->get_quantity(),
+            ];
+        }
+
+        $data['items'] = $this->merge_item_lines($data['items'] ?? []);
 
         if ( empty($data['items']) ) {
             return [
@@ -373,6 +422,188 @@ class Flash_Services_Order extends Flash_Services_Connector
 
         return $data;
 	    }
+
+    public static function is_bundle_split_enabled (): bool
+    {
+        return 'yes' === get_option('flash_shipping_bundle_split_on_shortage', 'no');
+    }
+
+    private function get_item_sku ( $item ): string
+    {
+        $variation_id = $item->get_variation_id();
+
+        return Flash_Services_Product_Helper::get_sku($variation_id ?: $item->get_product_id());
+    }
+
+    /**
+     * One line per WMS code (the same SKU from a bundle and as a single item is summed).
+     */
+    private function merge_item_lines ( array $lines ): array
+    {
+        $merged = [];
+
+        foreach ( $lines as $line ) {
+            $code = (string)$line['code'];
+
+            if ( isset($merged[$code]) ) {
+                $merged[$code]['amount'] += $line['amount'];
+            } else {
+                $merged[$code] = [ 'code' => $code, 'amount' => $line['amount'] ];
+            }
+        }
+
+        return array_values($merged);
+    }
+
+    /**
+     * Decides for each listed bundle in the order how many whole packs and how many single items to send.
+     *
+     *  - enough packs available in the WMS             → all as packs (as without this option),
+     *  - some packs available, single items cover rest → available packs + the rest as single items,
+     *  - neither packs nor single items cover the rest → all as packs (as without this option).
+     *
+     * Availability = "available_amount" in the WMS minus what earlier lines of this order already need.
+     *
+     * @return array<int, array{code:string, bundles:int, children:array, child_item_ids:int[]}>|array{error:string}
+     */
+    private function plan_bundle_split ( array $items, array $bundle_parent_product_ids, array $selected_bundle_contexts ): array
+    {
+        $stock_data = Flash_Services_Wms_Stock::get_stock(self::STOCK_MAX_AGE);
+
+        if ( isset($stock_data['error']) ) {
+            return [ 'error' => $stock_data['error'] ];
+        }
+
+        $stock = $stock_data['stock'];
+        $used  = [];
+        $plan  = [];
+
+        $available = static function ( string $code ) use ( $stock, &$used ): float {
+            $have = isset($stock[$code]) ? (float)$stock[$code]['available_amount'] : 0.0;
+
+            return max(0.0, $have - ( $used[$code] ?? 0 ));
+        };
+
+        // Single items ordered on their own also take stock.
+        foreach ( $items as $item ) {
+            $product = $item->get_product();
+
+            if ( $product && $product->get_type() !== 'woosb'
+                 && $this->bundle_items->should_export_item($item, $product, $bundle_parent_product_ids, $selected_bundle_contexts) ) {
+                $code        = $this->get_item_sku($item);
+                $used[$code] = ( $used[$code] ?? 0 ) + (float)$item->get_quantity();
+            }
+        }
+
+        foreach ( $items as $item ) {
+            $product = $item->get_product();
+
+            if ( !$product || !$this->bundle_items->is_selected_parent($item, $product, $bundle_parent_product_ids) ) {
+                continue;
+            }
+
+            $quantity = (int)$item->get_quantity();
+            $code     = Flash_Services_Product_Helper::get_sku($item->get_product_id());
+            $name     = $item->get_name();
+            $children = $this->bundle_items->get_children_for_parent($items, $item);
+            $per_pack = [];
+            $valid    = $quantity > 0 && '' !== $code && !empty($children);
+
+            foreach ( $children as $child ) {
+                $child_qty  = (int)$child->get_quantity();
+                $child_code = $this->get_item_sku($child);
+
+                if ( '' === $child_code || $child_qty <= 0 || 0 !== $child_qty % max(1, $quantity) ) {
+                    $valid = false;
+                    break;
+                }
+
+                $per_pack[] = [ 'code' => $child_code, 'per_pack' => intdiv($child_qty, $quantity) ];
+            }
+
+            $entry = [
+                'code'           => $code,
+                'bundles'        => $quantity,
+                'children'       => [],
+                'child_item_ids' => array_map(static function ( $child ) { return (int)$child->get_id(); }, $children),
+            ];
+
+            if ( !$valid ) {
+                $used[$code]                 = ( $used[$code] ?? 0 ) + $quantity;
+                $plan[(int)$item->get_id()] = $entry;
+                continue;
+            }
+
+            $packs_in_stock = (int)floor($available($code));
+
+            if ( $packs_in_stock >= $quantity ) {
+                $used[$code]                 = ( $used[$code] ?? 0 ) + $quantity;
+                $plan[(int)$item->get_id()] = $entry;
+                continue;
+            }
+
+            $rest         = $quantity - $packs_in_stock;
+            $singles_ok   = true;
+            $single_lines = [];
+
+            foreach ( $per_pack as $line ) {
+                $need = $line['per_pack'] * $rest;
+
+                if ( $available($line['code']) < $need ) {
+                    $singles_ok = false;
+                    break;
+                }
+
+                $single_lines[] = [ 'code' => $line['code'], 'amount' => $need ];
+            }
+
+            if ( !$singles_ok ) {
+                // Neither packs nor single items are in stock: send packs as without this option.
+                $used[$code]                 = ( $used[$code] ?? 0 ) + $quantity;
+                $plan[(int)$item->get_id()] = $entry;
+                $this->last_bundle_notes[]  = sprintf(
+                    'WMS: balení %1$s (%2$s) – skladem %3$d z %4$d balení a jednotlivé kusy nestačí, odesláno jako %4$d× balení.',
+                    $name,
+                    $code,
+                    $packs_in_stock,
+                    $quantity
+                );
+                continue;
+            }
+
+            $used[$code] = ( $used[$code] ?? 0 ) + $packs_in_stock;
+
+            foreach ( $single_lines as $line ) {
+                $used[$line['code']] = ( $used[$line['code']] ?? 0 ) + $line['amount'];
+            }
+
+            $entry['bundles']           = $packs_in_stock;
+            $entry['children']          = $single_lines;
+            $plan[(int)$item->get_id()] = $entry;
+
+            $singles_text = implode(', ', array_map(static function ( $line ) { return $line['amount'] . '× ' . $line['code']; }, $single_lines));
+
+            $this->last_bundle_notes[] = $packs_in_stock > 0
+                ? sprintf(
+                    'WMS: balení %1$s (%2$s) – skladem %3$d z %4$d balení, odesláno %3$d× balení a %5$d balení po kusech (%6$s).',
+                    $name,
+                    $code,
+                    $packs_in_stock,
+                    $quantity,
+                    $rest,
+                    $singles_text
+                )
+                : sprintf(
+                    'WMS: balení %1$s (%2$s) – žádné celé balení skladem, všech %3$d balení odesláno po kusech (%4$s).',
+                    $name,
+                    $code,
+                    $quantity,
+                    $singles_text
+                );
+        }
+
+        return $plan;
+    }
 
     public function get_order_preview_data ( $order_id ): array
     {

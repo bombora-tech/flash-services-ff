@@ -210,6 +210,24 @@ if ( class_exists('WC_Settings_Page') ) {
                     'autoload' => false,
                 ],
                 [
+                    'name'     => __('Při nedostatku balení posílat po kusech', 'flash-services'),
+                    'id'       => 'flash_shipping_bundle_split_on_shortage',
+                    'type'     => 'checkbox',
+                    'default'  => 'no',
+                    'desc'     => __('Zapnout – před odesláním objednávky zkontrolovat ve WMS, zda jsou celá balení ze seznamu výše skladem.', 'flash-services'),
+                    'desc_tip' => __(
+                        'Platí jen pro balíčky ze seznamu „Balíčky posílat jako jeden produkt“. Rozhoduje množství „dostupné“ ve WMS (bez rezervací) v okamžiku odeslání objednávky.<br><br>'
+                        . '<strong>Příklady</strong> – zákazník objedná 3× balení Kazbegi Hrušková limonáda 20 × 0,5 l:<br>'
+                        . '• Ve WMS jsou 3 a více balení → odešle se 3× balení (stejně jako při vypnuté volbě).<br>'
+                        . '• Ve WMS jsou 2 balení a aspoň 20 kusů limonády → odešle se 2× balení + 20× limonáda po kusech.<br>'
+                        . '• Ve WMS není žádné balení a je aspoň 60 kusů → odešle se 60× limonáda po kusech.<br>'
+                        . '• Ve WMS nejsou dost balení ani kusů → odešle se 3× balení (stejně jako při vypnuté volbě) a sklad počká na naskladnění.<br><br>'
+                        . 'Kusy, které zákazník objednal zvlášť ve stejné objednávce, se při výpočtu odečtou. Každé rozdělení se zapíše do poznámky objednávky. '
+                        . 'Když WMS nevrátí stav skladu (výpadek), objednávka se neodešle naslepo – odeslání se zopakuje později.',
+                        'flash-services'
+                    ),
+                ],
+                [
                     'type' => 'sectionend',
                     'id'   => 'flash_shipping_order_title',
                 ],

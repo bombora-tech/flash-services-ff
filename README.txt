@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -99,6 +99,19 @@ V nastavení „Balíčky posílat jako jeden produkt“:
 * balíček v seznamu se do WMS pošle jako jeden produkt a jeho položky se v objednávce přeskočí (překlady WPML se převedou na hlavní jazyk),
 * balíček mimo seznam se neposílá, do WMS jdou jeho jednotlivé položky.
 
+= Při nedostatku balení posílat po kusech =
+
+Volitelné (Flash WMS > Nastavení > Objednávky). Před odesláním objednávky plugin zjistí ve WMS množství „dostupné“
+u balení ze seznamu a u jeho obsahu. Příklad – 3× balení Kazbegi Hrušková limonáda 20 × 0,5 l:
+
+* 3 a více balení skladem → 3× balení (jako bez volby),
+* 2 balení a aspoň 20 kusů → 2× balení + 20× limonáda,
+* 0 balení a aspoň 60 kusů → 60× limonáda,
+* nestačí balení ani kusy → 3× balení (jako bez volby).
+
+Kusy objednané zvlášť ve stejné objednávce se odečtou. Rozdělení se zapíše do poznámky objednávky.
+Když WMS stav skladu nevrátí, objednávka se odešle později (opakování jako při výpadku), ne naslepo.
+
 == Synchronizace stavů ==
 
 Automaticky každých 15 minut (lze vypnout), jednorázově tlačítkem „Synchronizovat všechny teď“ nebo u objednávky tlačítkem „Synchronizovat z WMS“.
@@ -165,6 +178,11 @@ Token je nutný i při přepnutí repozitáře na soukromý:
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.5.1 =
+* Nová volba „Při nedostatku balení posílat po kusech“: balíčky ze seznamu se posílají jako celá balení, jen pokud jsou ve WMS skladem; chybějící balení se pošlou po kusech, a když nejsou ani kusy, jako balení. Popis a příklady přímo v nastavení, rozdělení v poznámce objednávky.
+* Stav skladu z WMS se načítá společně pro tabulku Sklad WMS vs. web i pro odesílání objednávek.
+* Stejné SKU z více řádků objednávky se do WMS posílá jako jeden řádek se sečteným množstvím.
 
 = 1.5.0 =
 * Odeslání objednávky do WMS běží na pozadí (Action Scheduler) – zákazník nečeká na WMS po návratu z platební brány.

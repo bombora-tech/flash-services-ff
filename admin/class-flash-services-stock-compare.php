@@ -13,10 +13,6 @@
 class Flash_Services_Stock_Compare
 {
     private const PAGE_SLUG       = 'flash-services-stock';
-    private const CACHE_TRANSIENT = 'flash_services_wms_stock_cache';
-    private const CACHE_LIFETIME  = 10 * MINUTE_IN_SECONDS;
-    private const WMS_PAGE_SIZE   = 100;
-    private const WMS_MAX_PAGES   = 500;
     private const CAPABILITY      = 'manage_woocommerce';
 
     private const STATE_LABELS = [
@@ -38,7 +34,7 @@ class Flash_Services_Stock_Compare
         }
 
         check_admin_referer('flash_services_stock_refresh');
-        delete_transient(self::CACHE_TRANSIENT);
+        Flash_Services_Wms_Stock::clear_cache();
 
         wp_safe_redirect(admin_url('admin.php?page=' . self::PAGE_SLUG));
         exit;
@@ -386,107 +382,7 @@ class Flash_Services_Stock_Compare
      */
     private function get_wms_stock (): array
     {
-        $cached = get_transient(self::CACHE_TRANSIENT);
-
-        if ( is_array($cached) && isset($cached['stock'], $cached['fetched_at']) ) {
-            return $cached;
-        }
-
-        $connector = new Flash_Services_Connector();
-        $stock     = [];
-
-        for ( $page = 1; $page <= self::WMS_MAX_PAGES; $page++ ) {
-            $response = $connector->get_response_get(
-                'item/stock/',
-                [
-                    'page'      => $page,
-                    'page_size' => self::WMS_PAGE_SIZE,
-                ]
-            );
-
-            if ( !is_array($response) ) {
-                return [
-                    'error' => sprintf(
-                        /* translators: %s: technical error */
-                        __('Nepodařilo se načíst sklad z WMS: %s', 'flash-services'),
-                        $connector->get_error_status() ?: __('neznámá chyba', 'flash-services')
-                    ),
-                ];
-            }
-
-            $results = isset($response['results']) && is_array($response['results'])
-                ? $response['results']
-                : $response;
-
-            $this->parse_stock_results($results, $stock);
-
-            if ( empty($response['next']) || empty($results) ) {
-                break;
-            }
-        }
-
-        $data = [
-            'stock'      => $stock,
-            'fetched_at' => time(),
-        ];
-
-        set_transient(self::CACHE_TRANSIENT, $data, self::CACHE_LIFETIME);
-
-        return $data;
-    }
-
-    /**
-     * Accepts both documented shapes: [{"CODE": {...}}] and [{"code": "CODE", ...}].
-     */
-    private function parse_stock_results ( array $results, array &$stock ): void
-    {
-        foreach ( $results as $key => $row ) {
-            if ( !is_array($row) ) {
-                continue;
-            }
-
-            if ( isset($row['code']) && is_scalar($row['code']) && $this->looks_like_stock_row($row) ) {
-                $this->add_stock_row($stock, (string)$row['code'], $row);
-                continue;
-            }
-
-            if ( is_string($key) && $this->looks_like_stock_row($row) ) {
-                $this->add_stock_row($stock, $key, $row);
-                continue;
-            }
-
-            foreach ( $row as $code => $values ) {
-                if ( is_array($values) && $this->looks_like_stock_row($values) ) {
-                    $this->add_stock_row($stock, (string)$code, $values);
-                }
-            }
-        }
-    }
-
-    private function looks_like_stock_row ( array $row ): bool
-    {
-        return isset($row['available_amount']) || isset($row['amount']);
-    }
-
-    private function add_stock_row ( array &$stock, string $code, array $row ): void
-    {
-        $code = trim($code);
-
-        if ( '' === $code ) {
-            return;
-        }
-
-        if ( !isset($stock[$code]) ) {
-            $stock[$code] = [
-                'amount'           => 0.0,
-                'available_amount' => 0.0,
-                'reserved_amount'  => 0.0,
-            ];
-        }
-
-        foreach ( [ 'amount', 'available_amount', 'reserved_amount' ] as $field ) {
-            $stock[$code][$field] = $this->clean_number($stock[$code][$field] + (float)( $row[$field] ?? 0 ));
-        }
+        return Flash_Services_Wms_Stock::get_stock();
     }
 
     /**
