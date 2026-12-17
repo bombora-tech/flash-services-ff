@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.6.0
+Stable tag: 1.6.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -153,7 +153,7 @@ Kontrolní seznam je v souboru `TESTING.md`.
 
 Plugin kontroluje nové verze v repozitáři `bombora-tech/flash-services-ff`
 (knihovna Plugin Update Checker v6 ve složce `lib/plugin-update-checker`).
-Nová verze se zobrazí v `WooCommerce > Nastavení > Flash Shipping > Aktualizace`, v `Pluginy` i v `Nástěnka > Aktualizace`
+Nová verze se zobrazí v `Flash WMS > Aktualizace`, v `Pluginy` i v `Nástěnka > Aktualizace`
 a instaluje se ručně tlačítkem „Aktualizovat“.
 Nic se neinstaluje automaticky.
 
@@ -178,6 +178,10 @@ Token je nutný i při přepnutí repozitáře na soukromý:
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.6.1 =
+* Flash WMS má vlastní stránku a položku v levém menu přímo nad WooCommerce (dřív záložka ve WooCommerce > Nastavení, kvůli které svítilo menu WooCommerce). Staré odkazy se přesměrují, uložená nastavení zůstávají.
+* Nová ikona pluginu (krabice s bleskem) v menu, v hlavičce i v rámečku u objednávky.
 
 = 1.6.0 =
 * Nové rozhraní: záložka „Flash WMS“ s hlavičkou (prostředí, verze) a navigací – Přehled, Připojení, Odesílání objednávek, Stavy objednávek, Sklad, Dopravy, Pokročilé, Aktualizace.
