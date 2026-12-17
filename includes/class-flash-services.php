@@ -163,6 +163,7 @@ class Flash_Services
             require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-products.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-admin.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-stock-compare.php';
+            require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-admin-menu.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-update-panel.php';
         }
 
@@ -241,7 +242,15 @@ class Flash_Services
 
         $stock_compare = new Flash_Services_Stock_Compare();
 
-        $this->loader->add_action('admin_menu', $stock_compare, 'register_menu', 60);
+        $admin_menu = new Flash_Services_Admin_Menu($stock_compare);
+
+        $this->loader->add_action('admin_menu', $admin_menu, 'register_menu', 60);
+        $this->loader->add_filter('parent_file', $admin_menu, 'highlight_parent', 20);
+        $this->loader->add_filter('submenu_file', $admin_menu, 'highlight_submenu', 20);
+
+        if ( defined('FLASH_SERVICES_FILE') ) {
+            $this->loader->add_filter('plugin_action_links_' . plugin_basename(FLASH_SERVICES_FILE), $admin_menu, 'add_plugin_action_links');
+        }
         $this->loader->add_action('admin_post_flash_services_stock_refresh', $stock_compare, 'handle_refresh');
         $this->loader->add_action('admin_post_flash_services_stock_csv', $stock_compare, 'handle_csv_export');
 

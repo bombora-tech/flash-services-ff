@@ -28,18 +28,6 @@ class Flash_Services_Stock_Compare
         'ok'          => 'Sedí',
     ];
 
-    public function register_menu (): void
-    {
-        add_submenu_page(
-            'woocommerce',
-            __('Sklad WMS vs. web', 'flash-services'),
-            __('Sklad WMS vs. web', 'flash-services'),
-            self::CAPABILITY,
-            self::PAGE_SLUG,
-            [ $this, 'render_page' ]
-        );
-    }
-
     /**
      * Clears the cached WMS stock and reloads the page.
      */

@@ -5,7 +5,7 @@ Tags: woocommerce, wms, shipping, parcelshop, bundle
 Requires at least: 5.8
 Tested up to: 6.5
 Requires PHP: 7.4
-Stable tag: 1.4.5
+Stable tag: 1.4.6
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -166,7 +166,7 @@ Plugin ponuka filtre pre upravu spravania bez zasahu do jadra pluginu:
 
 == Sklad WMS vs. web ==
 
-Stránka `WooCommerce > Sklad WMS vs. web` porovnává pro každé SKU sklad na webu s množstvím ve WMS
+Stránka `Flash WMS > Sklad WMS vs. web` porovnává pro každé SKU sklad na webu s množstvím ve WMS
 (`GET /item/stock/`): dostupné, rezervováno a celkem. Rozdíl = sklad na webu − WMS dostupné.
 
 * Výchozí filtr ukazuje jen problémy: rozdíl, SKU chybí ve WMS, položka jen ve WMS, produkt bez SKU.
@@ -209,6 +209,10 @@ Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachov
 
 == Changelog ==
 
+= 1.4.6 =
+* Položka „Flash WMS“ s ikonou v levém menu pod WooCommerce: Nastavení, Sklad WMS vs. web, Aktualizace. Stránka skladu se přesunula z menu WooCommerce (adresa zůstává stejná).
+* V seznamu pluginů odkazy „Nastavení“ a „Sklad WMS“.
+
 = 1.4.5 =
 * Opětovné odeslání objednávky: když po doručení nebo vrácení objednávku znovu otevřete (např. Zpracovává se), synchronizace ji podle původní výdejky už nepřepne zpět. Sama najde novou výdejku `číslo-2` … `číslo-9` a dál sleduje ji (poznámka v objednávce). Dokud nová výdejka ve WMS není, stav se nemění a v rámečku Flash WMS je upozornění.
 * Rámeček Flash WMS: pole „Číslo ve WMS“ – výdejku lze nastavit i ručně (uloží se tlačítkem Aktualizovat, zapíše se poznámka).
@@ -234,7 +238,7 @@ Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachov
 = 1.4 =
 * Kontrola aktualizací z GitHubu (Plugin Update Checker v6) – ruční aktualizace z administrace WordPressu.
 * Záložka `Flash Shipping > Aktualizace`: nainstalovaná a nejnovější verze, tlačítka „Zkontrolovat aktualizace“ a „Aktualizovat“.
-* Stránka `WooCommerce > Sklad WMS vs. web` – porovnání skladu ve WMS a na webu, export CSV.
+* Stránka `Flash WMS > Sklad WMS vs. web` – porovnání skladu ve WMS a na webu, export CSV.
 * Odstraněny neexistující kódy stavů doručení `rdp` a `rfd`.
 
 = 1.3 =
