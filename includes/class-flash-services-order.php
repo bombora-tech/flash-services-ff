@@ -54,6 +54,30 @@ class Flash_Services_Order extends Flash_Services_Connector
         add_filter('handle_bulk_actions-woocommerce_page_wc-orders', [ $this, 'handle_bulk_action' ], 10, 3);
         add_filter('handle_bulk_actions-edit-shop_order', [ $this, 'handle_bulk_action' ], 10, 3);
         add_action('admin_notices', [ $this, 'render_bulk_results_notice' ]);
+        add_action('admin_post_flash_services_send_order', [ $this, 'handle_single_send' ]);
+    }
+
+    /**
+     * "Odeslat do WMS" button in the Flash WMS box of one order.
+     */
+    public function handle_single_send (): void
+    {
+        $order_id = isset($_GET['order_id']) ? absint(wp_unslash($_GET['order_id'])) : 0;
+
+        if ( !current_user_can('manage_woocommerce') ) {
+            wp_die(esc_html__('Nemáte oprávnění.', 'flash-services'), 403);
+        }
+
+        check_admin_referer('flash_services_send_order_' . $order_id);
+
+        $order = wc_get_order($order_id);
+
+        if ( !$order ) {
+            wp_die(esc_html__('Objednávka nebyla nalezena.', 'flash-services'), 404);
+        }
+
+        wp_safe_redirect($this->handle_bulk_action($order->get_edit_order_url(), self::BULK_ACTION, [ $order_id ]));
+        exit;
     }
 
     /**

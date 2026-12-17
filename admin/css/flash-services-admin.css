@@ -1,0 +1,175 @@
+/* Flash WMS – admin styles. Scoped to .fs-screen (plugin pages) and .fs-order-box (order screen). */
+
+.fs-screen {
+	--fs-accent: var(--wp-admin-theme-color, #2271b1);
+	--fs-border: #dcdcde;
+	--fs-muted: #646970;
+	--fs-bg-soft: #f6f7f7;
+	--fs-ok: #00a32a;
+	--fs-ok-bg: #edfaef;
+	--fs-warn: #996800;
+	--fs-warn-bg: #fcf9e8;
+	--fs-bad: #b32d2e;
+	--fs-bad-bg: #fcf0f1;
+	--fs-radius: 8px;
+}
+
+/* WooCommerce settings: our header replaces the plain section links. */
+.fs-screen .woocommerce > .subsubsub { display: none; }
+.fs-screen #mainform > br.clear:first-of-type { display: none; }
+
+/* ---------- Header ---------- */
+.fs-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	margin: 16px 0 12px;
+}
+.fs-header__title { display: flex; align-items: center; gap: 12px; }
+.fs-header__title .dashicons {
+	width: 40px; height: 40px; font-size: 24px; line-height: 40px;
+	text-align: center; border-radius: 10px;
+	background: var(--fs-accent); color: #fff;
+}
+.fs-header h1 { margin: 0; padding: 0; font-size: 22px; line-height: 1.2; }
+.fs-header p { margin: 2px 0 0; color: var(--fs-muted); }
+.fs-header__badges { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.fs-badge {
+	display: inline-block; padding: 3px 10px; border-radius: 999px;
+	font-size: 12px; font-weight: 600; line-height: 18px;
+	background: #f0f0f1; color: #50575e; border: 1px solid var(--fs-border);
+}
+.fs-badge--ok { background: var(--fs-ok-bg); color: var(--fs-ok); border-color: #b8e6bf; }
+.fs-badge--warn { background: var(--fs-warn-bg); color: var(--fs-warn); border-color: #f0d784; }
+
+/* ---------- Navigation ---------- */
+.fs-nav {
+	display: flex; flex-wrap: wrap; gap: 4px;
+	margin: 0 0 20px; padding: 4px;
+	background: #fff; border: 1px solid var(--fs-border); border-radius: var(--fs-radius);
+}
+.fs-nav__item {
+	padding: 7px 14px; border-radius: 6px;
+	color: #1d2327; text-decoration: none; font-weight: 500;
+}
+.fs-nav__item:hover { background: var(--fs-bg-soft); color: var(--fs-accent); }
+.fs-nav__item:focus { box-shadow: 0 0 0 2px var(--fs-accent); outline: none; }
+.fs-nav__item.is-active { background: var(--fs-accent); color: #fff; }
+
+/* ---------- Dashboard cards ---------- */
+.fs-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+	gap: 16px;
+	max-width: 1400px;
+}
+.fs-card {
+	display: flex; flex-direction: column;
+	background: #fff; border: 1px solid var(--fs-border); border-radius: var(--fs-radius);
+}
+.fs-card__head {
+	display: flex; align-items: center; justify-content: space-between; gap: 8px;
+	padding: 14px 16px; border-bottom: 1px solid #f0f0f1;
+}
+.fs-card__head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
+.fs-card__head h2 .dashicons { color: var(--fs-accent); }
+.fs-card__body { padding: 12px 16px; flex: 1; }
+.fs-card__body p { margin: 8px 0; }
+.fs-card__subtitle { font-weight: 600; margin-top: 12px !important; }
+.fs-card__foot {
+	display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+	padding: 12px 16px; border-top: 1px solid #f0f0f1; background: #fcfcfc;
+	border-radius: 0 0 var(--fs-radius) var(--fs-radius);
+}
+
+.fs-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed #f0f0f1; }
+.fs-row:last-child { border-bottom: 0; }
+.fs-row__label { color: var(--fs-muted); white-space: nowrap; }
+.fs-row__value { text-align: right; }
+
+.fs-list { margin: 4px 0 0; }
+.fs-list li { margin: 4px 0; }
+.fs-steps { margin: 4px 0 8px 18px; }
+.fs-steps li { margin: 6px 0; }
+
+/* ---------- Status pills (also used on the order screen) ---------- */
+.fs-pill {
+	display: inline-block; padding: 2px 10px; border-radius: 999px;
+	font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap;
+	background: #f0f0f1; color: #50575e;
+}
+.fs-pill--ok { background: #edfaef; color: #00a32a; }
+.fs-pill--warn { background: #fcf9e8; color: #996800; }
+.fs-pill--bad { background: #fcf0f1; color: #b32d2e; }
+.fs-pill--neutral { background: #f0f0f1; color: #50575e; }
+
+.fs-muted { color: var(--fs-muted, #646970); }
+
+/* ---------- Settings sections as cards ---------- */
+.fs-settings { max-width: 980px; }
+.fs-settings h2 { margin: 28px 0 4px; font-size: 16px; }
+.fs-settings h2:first-child { margin-top: 0; }
+.fs-settings h2 + p,
+.fs-settings h2 + div > p { color: var(--fs-muted); max-width: 760px; }
+.fs-settings .form-table {
+	background: #fff; border: 1px solid var(--fs-border); border-radius: var(--fs-radius);
+	border-collapse: separate; margin-top: 10px;
+}
+.fs-settings .form-table th { padding: 18px 16px 18px 20px; width: 220px; }
+.fs-settings .form-table td { padding: 15px 20px 15px 10px; }
+.fs-settings .form-table tr + tr th,
+.fs-settings .form-table tr + tr td { border-top: 1px solid #f0f0f1; }
+.fs-settings input[type="text"],
+.fs-settings input[type="email"],
+.fs-settings input[type="password"] { width: 100%; max-width: 420px; }
+
+.fs-details { margin: 8px 0; }
+.fs-details summary { cursor: pointer; color: var(--fs-accent, #2271b1); font-weight: 500; }
+.fs-details[open] summary { margin-bottom: 6px; }
+.fs-details ul { margin: 6px 0 6px 18px; list-style: disc; }
+.fs-mini-table { border-collapse: collapse; margin: 6px 0; }
+.fs-mini-table td { padding: 4px 16px 4px 0; border-bottom: 1px solid #f0f0f1; }
+
+/* ---------- Stock page ---------- */
+.fs-wrap .fs-header { margin-top: 8px; }
+.fs-page-title { font-size: 18px; margin: 0 0 6px; }
+.fs-lead { margin: 0 0 4px; }
+.fs-wrap .subsubsub { float: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.fs-wrap .subsubsub li { margin: 0; }
+.fs-wrap .subsubsub a {
+	display: inline-block; padding: 4px 12px; border-radius: 999px;
+	border: 1px solid var(--fs-border); background: #fff; text-decoration: none;
+}
+.fs-wrap .subsubsub a.current { background: var(--fs-accent); border-color: var(--fs-accent); color: #fff; }
+.fs-wrap table.widefat { border-radius: var(--fs-radius); overflow: hidden; }
+
+/* ---------- Order screen: Flash WMS box ---------- */
+.fs-order-box {
+	margin: 14px 0 0 !important; padding: 12px 14px !important;
+	background: #fff; border: 1px solid #dcdcde; border-radius: 8px;
+	box-sizing: border-box;
+}
+.fs-order-box__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.fs-order-box__head .dashicons { font-size: 18px; vertical-align: text-bottom; color: var(--wp-admin-theme-color, #2271b1); }
+.fs-order-box__list { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
+.fs-order-box__list dt { color: #646970; }
+.fs-order-box__list dd { margin: 0; }
+.fs-order-box .fs-code { font-size: 11px; padding: 0 4px; color: #646970; background: #f6f7f7; }
+.fs-order-box__error {
+	margin: 8px 0 0 !important; padding: 6px 8px; border-radius: 4px;
+	background: #fcf0f1; color: #b32d2e;
+}
+.fs-order-box__flash { margin: 0 0 8px !important; font-weight: 600; }
+.fs-order-box__flash--ok { color: #00a32a; }
+.fs-order-box__flash--bad { color: #b32d2e; }
+.fs-order-box__actions { margin: 10px 0 0 !important; }
+.fs-order-box__more { margin-top: 10px; border-top: 1px solid #f0f0f1; padding-top: 8px; }
+.fs-order-box__more summary { cursor: pointer; color: #646970; }
+.fs-order-box__more input { width: 100%; margin: 6px 0 4px; }
+
+@media (max-width: 782px) {
+	.fs-header { flex-direction: column; align-items: flex-start; }
+	.fs-settings .form-table th { width: auto; padding-bottom: 0; }
+}

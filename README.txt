@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.5.1
+Stable tag: 1.6.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -31,9 +31,9 @@ Plugin propojuje WooCommerce s Flash WMS (Stockisimo API v3):
 
 1. Nahrajte plugin do `wp-content/plugins/` (na zgruzie.cz složka `flash-services`).
 2. Aktivujte plugin (musí být aktivní WooCommerce).
-3. Otevřete `Flash WMS > Nastavení` (WooCommerce > Nastavení > Flash Shipping).
-4. Vyplňte API Token a API Secret, případně zapněte Dev režim.
-5. V sekci Dopravy klikněte na „Synchronizovat dopravy“ a ke každé dopravě WooCommerce vyberte typ dopravy z WMS.
+3. Otevřete `Flash WMS > Nastavení > Připojení`, vyplňte API Token a API Secret, uložte a klikněte na „Otestovat připojení“.
+4. V sekci Dopravy klikněte na „Načíst typy doprav z WMS“ a ke každé dopravě WooCommerce vyberte typ dopravy z WMS.
+5. Stav napojení najdete kdykoli v `Flash WMS > Přehled`.
 
 == Nastavení ==
 
@@ -178,6 +178,14 @@ Token je nutný i při přepnutí repozitáře na soukromý:
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.6.0 =
+* Nové rozhraní: záložka „Flash WMS“ s hlavičkou (prostředí, verze) a navigací – Přehled, Připojení, Odesílání objednávek, Stavy objednávek, Sklad, Dopravy, Pokročilé, Aktualizace.
+* Přehled: stav odesílání (fronta, neodeslané objednávky s odkazy), stavů objednávek (poslední a další kontrola), připojení, skladu a verze; u každé karty hlavní akce.
+* Tlačítko „Otestovat připojení“ (ověří API Token a Secret dotazem do WMS).
+* Nastavení rozdělené podle účelu, kratší a srozumitelnější popisy, příklady a kódy WMS ve sbalovacích nápovědách; zastaralé volby endpointu přesunuty do Pokročilé.
+* Rámeček Flash WMS u objednávky: štítek stavu odeslání, český popis stavu skladu a dopravy, tlačítko „Odeslat do WMS“ u neodeslané objednávky, číslo výdejky sbalené.
+* Vlastní jednoduchý styl (admin/css/flash-services-admin.css) načítaný jen na stránkách pluginu a u objednávek.
 
 = 1.5.1 =
 * Nová volba „Při nedostatku balení posílat po kusech“: balíčky ze seznamu se posílají jako celá balení, jen pokud jsou ve WMS skladem; chybějící balení se pošlou po kusech, a když nejsou ani kusy, jako balení. Popis a příklady přímo v nastavení, rozdělení v poznámce objednávky.
