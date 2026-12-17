@@ -102,6 +102,11 @@ if ( class_exists('WC_Settings_Page') ) {
                     'desc_tip' => $this->get_last_auto_sync_text(),
                 ],
                 [
+                    'name' => __('Jednorázová synchronizace', 'flash-services'),
+                    'id'   => 'flash_shipping_sync_now',
+                    'type' => 'flash_services_sync_now',
+                ],
+                [
                     'name'    => __('Stav po doručení', 'flash-services'),
                     'id'      => 'flash_shipping_delivered_status',
                     'type'    => 'select',

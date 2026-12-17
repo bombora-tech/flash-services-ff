@@ -24,8 +24,6 @@ class Flash_Services_Admin
             return;
         }
 
-        $this->render_wms_sync_status($order);
-
         $tracking_links = (new Flash_Services_Order_Tracking())->get_tracking_links_for_order($order);
 
         if ( empty($tracking_links) ) {
@@ -52,6 +50,15 @@ class Flash_Services_Admin
 
 
     /**
+     * Renders the Flash WMS box in the left order column (below Customer).
+     */
+    public function display_wms_box_in_order_admin( $order ): void {
+        if ( $order instanceof WC_Order ) {
+            $this->render_wms_sync_status( $order );
+        }
+    }
+
+    /**
      * Shows the last known WMS status of the order and a button to sync it now.
      */
     private function render_wms_sync_status( WC_Order $order ): void {
@@ -61,7 +68,7 @@ class Flash_Services_Admin
         $sync_error      = (string) $order->get_meta( Flash_Services_Order_Sync::META_SYNC_ERROR, true );
         $result          = isset( $_GET['flash_sync_result'] ) ? sanitize_key( wp_unslash( $_GET['flash_sync_result'] ) ) : '';
 
-        echo '<div class="flash-services-wms-status" style="margin:12px 0;padding:8px 10px;border:1px solid #dcdcde;background:#f6f7f7">';
+        echo '<div class="form-field form-field-wide flash-services-wms-status" style="margin:12px 0 0;padding:8px 10px;border:1px solid #dcdcde;background:#f6f7f7;box-sizing:border-box">';
         echo '<p style="margin:0 0 6px"><strong>' . esc_html__( 'Flash WMS', 'flash-services' ) . '</strong></p>';
 
         if ( 'ok' === $result ) {
@@ -99,6 +106,61 @@ class Flash_Services_Admin
         }
 
         echo '</div>';
+    }
+
+    /**
+     * Queues one full status synchronization of all open orders (runs within about a minute).
+     */
+    public function handle_sync_all_now(): void {
+        if ( ! current_user_can( 'manage_woocommerce' ) ) {
+            wp_die( esc_html__( 'Nemáte oprávnění.', 'flash-services' ), 403 );
+        }
+
+        check_admin_referer( 'flash_services_sync_all_now' );
+
+        $result = 'unavailable';
+
+        if ( function_exists( 'as_enqueue_async_action' ) ) {
+            $pending = function_exists( 'as_has_scheduled_action' )
+                && as_has_scheduled_action( Flash_Services_Sync_Scheduler::MANUAL_HOOK, null, Flash_Services_Sync_Scheduler::GROUP );
+
+            if ( ! $pending ) {
+                as_enqueue_async_action( Flash_Services_Sync_Scheduler::MANUAL_HOOK, [], Flash_Services_Sync_Scheduler::GROUP );
+            }
+
+            $result = 'queued';
+        }
+
+        wp_safe_redirect( add_query_arg(
+            [
+                'page'           => 'wc-settings',
+                'tab'            => 'flash_shipping',
+                'flash_sync_all' => $result,
+            ],
+            admin_url( 'admin.php' )
+        ) );
+        exit;
+    }
+
+    /**
+     * Renders the "Synchronizovat všechny teď" button in Flash Shipping > API.
+     */
+    public function render_sync_now_field( $value ): void {
+        $title  = isset( $value['title'] ) ? (string) $value['title'] : (string) ( $value['name'] ?? '' );
+        $result = isset( $_GET['flash_sync_all'] ) ? sanitize_key( wp_unslash( $_GET['flash_sync_all'] ) ) : '';
+        $url    = wp_nonce_url( admin_url( 'admin-post.php?action=flash_services_sync_all_now' ), 'flash_services_sync_all_now' );
+
+        echo '<tr valign="top"><th scope="row" class="titledesc">' . esc_html( $title ) . '</th><td class="forminp">';
+
+        if ( 'queued' === $result ) {
+            echo '<div class="notice notice-success inline"><p>' . esc_html__( 'Synchronizace všech rozpracovaných objednávek je spuštěná, proběhne zhruba do minuty. Výsledek uvidíte u „Poslední běh“ po obnovení stránky.', 'flash-services' ) . '</p></div>';
+        } elseif ( 'unavailable' === $result ) {
+            echo '<div class="notice notice-error inline"><p>' . esc_html__( 'Plánovač akcí WooCommerce není k dispozici.', 'flash-services' ) . '</p></div>';
+        }
+
+        echo '<a class="button" href="' . esc_url( $url ) . '">' . esc_html__( 'Synchronizovat všechny teď', 'flash-services' ) . '</a>';
+        echo '<p class="description">' . esc_html__( 'Jednorázově zkontroluje ve WMS všechny rozpracované objednávky, nezávisle na 15minutovém plánu. Funguje i při vypnuté automatické synchronizaci.', 'flash-services' ) . '</p>';
+        echo '</td></tr>';
     }
 
     /**
