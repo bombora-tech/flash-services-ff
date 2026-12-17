@@ -14,6 +14,17 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
 {
     private const SNAPSHOT_TRANSIENT_PREFIX = 'flash_services_sync_';
     private const SNAPSHOT_LIFETIME = 3600;
+    private const SYNC_MAX_AGE_DAYS = 90;
+
+    public const META_WMS_STATUS          = '_flash_wms_status';
+    public const META_WMS_SHIPPING_STATUS = '_flash_wms_shipping_status';
+    public const META_SYNCED_AT           = '_flash_wms_synced_at';
+    public const META_SYNC_ERROR          = '_flash_wms_sync_error';
+
+    /**
+     * Alternative spellings of the WMS operation status "ok" (Done).
+     */
+    private $done_status_aliases = [ 'ok', 'done', 'hotovo' ];
 
     /**
      * @var string
@@ -96,29 +107,25 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         $failed    = [];
 
         foreach ( $orders as $order ) {
-            $order_number = $this->prefix . $order->get_order_number();
+            $result = $this->sync_order($order);
 
-            $remote_data = $this->fetch_remote_order_by_number($order_number);
-            if ( !$remote_data ) {
+            if ( 'failed' === $result['result'] ) {
                 $failed[] = [
-                    'order_number' => $order_number,
-                    'message'      => $this->get_error_status() ?: 'Remote order was not found.',
+                    'order_number' => $result['order_number'],
+                    'message'      => $result['message'],
                 ];
 
                 continue;
             }
 
-            if ( $this->should_skip_order($remote_data) ) {
+            if ( 'skipped' === $result['result'] ) {
                 continue;
             }
 
-            $this->update_shipment_meta($order, $remote_data);
-            $status_change = $this->update_wc_order_status($order, $remote_data);
-
             $processed[] = [
-                'order_number' => $order_number,
-                'old_status'   => $status_change['old_status'] ?? '',
-                'new_status'   => $status_change['new_status'] ?? '',
+                'order_number' => $result['order_number'],
+                'old_status'   => $result['old_status'],
+                'new_status'   => $result['new_status'],
             ];
         }
 
@@ -135,6 +142,60 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             'has_more'  => $has_more,
             'run_id'    => $has_more ? $run_id : '',
         ];
+    }
+
+    /**
+     * Synchronizes one WooCommerce order with its WMS sales order.
+     *
+     * @return array{result:string, order_number:string, message:string, old_status:string, new_status:string, wms_status:string, wms_shipping_status:string}
+     */
+    public function sync_order ( WC_Order $order ): array
+    {
+        $order_number = $this->prefix . $order->get_order_number();
+        $result       = [
+            'result'              => 'processed',
+            'order_number'        => $order_number,
+            'message'             => '',
+            'old_status'          => $order->get_status(),
+            'new_status'          => '',
+            'wms_status'          => '',
+            'wms_shipping_status' => '',
+        ];
+
+        $remote_data = $this->fetch_remote_order_by_number($order_number);
+
+        if ( !$remote_data ) {
+            $result['result']  = 'failed';
+            $result['message'] = $this->get_error_status() ?: 'Remote order was not found.';
+
+            $order->update_meta_data(self::META_SYNC_ERROR, $result['message']);
+            $order->update_meta_data(self::META_SYNCED_AT, time());
+            $order->save_meta_data();
+
+            return $result;
+        }
+
+        $result['wms_status']          = $this->normalize_remote_status_key($remote_data['status'] ?? '');
+        $result['wms_shipping_status'] = $this->normalize_remote_status_key($remote_data['shipping_status'] ?? '');
+
+        $order->update_meta_data(self::META_WMS_STATUS, $result['wms_status']);
+        $order->update_meta_data(self::META_WMS_SHIPPING_STATUS, $result['wms_shipping_status']);
+        $order->update_meta_data(self::META_SYNCED_AT, time());
+        $order->delete_meta_data(self::META_SYNC_ERROR);
+        $order->save_meta_data();
+
+        if ( $this->should_skip_order($remote_data) ) {
+            $result['result'] = 'skipped';
+
+            return $result;
+        }
+
+        $this->update_shipment_meta($order, $remote_data);
+        $status_change = $this->update_wc_order_status($order, $remote_data);
+
+        $result['new_status'] = $status_change['new_status'] ?? '';
+
+        return $result;
     }
 
     /**
@@ -171,9 +232,10 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
                 'wc-arrival-shipment',
                 'wc-to_pick',
             ],
-            'orderby'  => 'ID',
-            'order'    => 'ASC',
-            'return'   => 'ids',
+            'date_created' => '>' . ( time() - self::SYNC_MAX_AGE_DAYS * DAY_IN_SECONDS ),
+            'orderby'      => 'ID',
+            'order'        => 'DESC',
+            'return'       => 'ids',
         ];
 
         $order_ids = array_values(array_filter(array_map('absint', wc_get_orders($args))));
@@ -228,7 +290,22 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             $shippingStatus = $status;
         }
 
-        if ( 'ok' === $status && !$shippingStatus ) {
+        if ( '' !== $shippingStatus && !isset($this->status_delivery_sync[$shippingStatus]) ) {
+            $this->log(
+                'info',
+                'Unmapped WMS delivery status.',
+                [
+                    'order_number'    => $this->prefix . $order->get_order_number(),
+                    'status'          => $status,
+                    'shipping_status' => $shippingStatus,
+                ]
+            );
+        }
+
+        $is_done = in_array($status, $this->done_status_aliases, true);
+
+        // "Done" in the WMS moves the order to "Zabaleno" unless a known delivery status says more.
+        if ( $is_done && !isset($this->status_delivery_sync[$shippingStatus]) ) {
             if ( 'processing' !== $old_status ) {
                 return [
                     'new_status' => '',
@@ -254,7 +331,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
                 ];
             }
 
-            $order->update_status($wc_status);
+            $order->update_status($wc_status, sprintf('WMS: %s', $shippingStatus));
 
             return [
                 'new_status' => $wc_status,

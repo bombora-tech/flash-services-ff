@@ -22,5 +22,9 @@
  */
 class Flash_Services_Deactivator {
     public static function deactivate() {
+        if ( function_exists('as_unschedule_all_actions') ) {
+            as_unschedule_all_actions('flash_services_sync_orders', [], 'flash-services');
+            as_unschedule_all_actions('flash_services_sync_orders_continue', [], 'flash-services');
+        }
     }
 }

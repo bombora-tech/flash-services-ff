@@ -83,8 +83,21 @@ class Flash_Services
             }
 
             $this->define_tracking_hooks();
+            $this->define_sync_hooks();
             $this->registerEndpoints();
         }
+    }
+
+    /**
+     * Registers the automatic WMS order status synchronization (Action Scheduler).
+     */
+    private function define_sync_hooks (): void
+    {
+        $scheduler = new Flash_Services_Sync_Scheduler();
+
+        $this->loader->add_action('admin_init', $scheduler, 'maybe_schedule');
+        $this->loader->add_action(Flash_Services_Sync_Scheduler::HOOK, $scheduler, 'run');
+        $this->loader->add_action(Flash_Services_Sync_Scheduler::CONTINUE_HOOK, $scheduler, 'run_continue', 10, 2);
     }
 
     /**
@@ -132,6 +145,8 @@ class Flash_Services
          * of the plugin.
          */
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-order.php';
+        require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-order-sync.php';
+        require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-sync-scheduler.php';
 
         if ( is_admin() ) {
             require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-products.php';
@@ -223,6 +238,7 @@ class Flash_Services
 
         $this->loader->add_action('woocommerce_admin_field_flash_services_update_status', $update_panel, 'render_field', 10, 1);
         $this->loader->add_action('admin_post_flash_services_check_updates', $update_panel, 'handle_check');
+        $this->loader->add_action('admin_post_flash_services_sync_order', $plugin_admin, 'handle_sync_single_order');
     }
 
     /**

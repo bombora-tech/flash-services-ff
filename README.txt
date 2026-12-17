@@ -5,7 +5,7 @@ Tags: woocommerce, wms, shipping, parcelshop, bundle
 Requires at least: 5.8
 Tested up to: 6.5
 Requires PHP: 7.4
-Stable tag: 1.4.1
+Stable tag: 1.4.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -208,6 +208,13 @@ Volitelně lze do `wp-config.php` přidat GitHub token (vyšší limit API, nutn
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.4.2 =
+* Automatická synchronizace stavů objednávek z WMS každých 15 minut (Action Scheduler), nezávisle na externím volání endpointu. Lze vypnout v `Flash Shipping > API`.
+* Synchronizace bere objednávky od nejnovějších a jen za posledních 90 dní.
+* Stav WMS „Hotovo“ (`ok`) přepne objednávku na „Zabaleno“ i v případě, že WMS pošle neznámý stav doručení; neznámé stavy se logují.
+* V detailu objednávky: poslední stav z WMS, čas synchronizace, chyba a tlačítko „Synchronizovat z WMS“.
+* Změny stavu podle doručení zapisují do poznámky kód z WMS.
 
 = 1.4.1 =
 * Testovací verze pro ověření aktualizace z GitHubu (bez změn kódu).
