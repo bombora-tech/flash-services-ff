@@ -36,6 +36,7 @@ if ( ! defined('WPINC') ) {
  * Rename this for your plugin and update it as you release new versions.
  */
 define('FLASH_SERVICES_VERSION', '1.4');
+define('FLASH_SERVICES_FILE', __FILE__);
 
 /**
  * Checks GitHub for new plugin versions and offers them in Plugins > Updates.
@@ -70,6 +71,18 @@ function flash_services_init_update_checker ()
     if ( defined('FLASH_SERVICES_GITHUB_TOKEN') && FLASH_SERVICES_GITHUB_TOKEN ) {
         $update_checker->setAuthentication(FLASH_SERVICES_GITHUB_TOKEN);
     }
+
+    $GLOBALS['flash_services_update_checker'] = $update_checker;
+}
+
+/**
+ * Returns the GitHub update checker instance, or null when the library is missing.
+ *
+ * @return \YahnisElsts\PluginUpdateChecker\v6p0\Plugin\UpdateChecker|null
+ */
+function flash_services_get_update_checker ()
+{
+    return $GLOBALS['flash_services_update_checker'] ?? null;
 }
 
 flash_services_init_update_checker();
