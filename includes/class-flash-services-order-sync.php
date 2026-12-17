@@ -44,7 +44,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     private $delivered_statuses = [ 'del', 'delivered' ];
 
     /**
-     * Parcel refused or returned to the sender → "Vrátilo se zpět" (status chosen in the settings).
+     * Parcel refused or returned to the sender → "Vráceno na sklad" (status chosen in the settings).
      * rej = Rejected, pb = Posted back, ret = Returned, rpa = Reverse packet arrived.
      */
     private $returned_statuses = [ 'rej', 'pb', 'ret', 'rpa', 'returned', 'rejected' ];
@@ -225,7 +225,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         $args = [
             'limit'    => -1,
             // Only orders that can still move forward:
-            // Zpracovává se → Zabaleno → Na cestě → Doručeno / Vrátilo se zpět.
+            // Zpracovává se → Zabaleno → Na cestě → Doručeno / Vráceno na sklad.
             // Delivered and returned orders leave the queue, so every open order is checked in each run.
             'status'   => [
                 'wc-processing',
@@ -280,7 +280,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     /**
      * Moves the order forward only:
      * Hotovo → Zabaleno, carrier took over → Na cestě, delivered → Doručeno,
-     * refused / returned → Vrátilo se zpět. Never backwards.
+     * refused / returned → Vráceno na sklad. Never backwards.
      */
     private function update_wc_order_status ( WC_Order $order, array $data ): array
     {
@@ -333,7 +333,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             return $result;
         }
 
-        // Statuses outside the workflow (Doručeno, Vrátilo se zpět) are final, so they always move forward.
+        // Statuses outside the workflow (Doručeno, Vráceno na sklad) are final, so they always move forward.
         $target_rank = $ranks[$target] ?? 3;
 
         if ( $target_rank <= $ranks[$old_status] ) {
@@ -370,7 +370,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     }
 
     /**
-     * Order status (without "wc-") set when the parcel comes back. Default: Vrátilo se zpět.
+     * Order status (without "wc-") set when the parcel comes back. Default: Vráceno na sklad.
      */
     public static function get_returned_status (): string
     {

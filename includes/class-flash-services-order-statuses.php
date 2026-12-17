@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Registers the custom order status "Vrátilo se zpět" (wc-returned)
+ * Registers the custom order status "Vráceno na sklad" (wc-returned)
  * used when the carrier returns the parcel to the sender.
  *
  * @package    Flash_Services
@@ -21,15 +21,15 @@ class Flash_Services_Order_Statuses
         register_post_status(
             self::RETURNED,
             [
-                'label'                     => _x('Vrátilo se zpět', 'Order status', 'flash-services'),
+                'label'                     => _x('Vráceno na sklad', 'Order status', 'flash-services'),
                 'public'                    => false,
                 'exclude_from_search'       => false,
                 'show_in_admin_all_list'    => true,
                 'show_in_admin_status_list' => true,
                 /* translators: %s: number of orders */
                 'label_count'               => _n_noop(
-                    'Vrátilo se zpět <span class="count">(%s)</span>',
-                    'Vrátilo se zpět <span class="count">(%s)</span>',
+                    'Vráceno na sklad <span class="count">(%s)</span>',
+                    'Vráceno na sklad <span class="count">(%s)</span>',
                     'flash-services'
                 ),
             ]
@@ -53,24 +53,24 @@ class Flash_Services_Order_Statuses
             $result[$key] = $label;
 
             if ( 'wc-completed' === $key ) {
-                $result[self::RETURNED] = _x('Vrátilo se zpět', 'Order status', 'flash-services');
+                $result[self::RETURNED] = _x('Vráceno na sklad', 'Order status', 'flash-services');
             }
         }
 
         if ( !isset($result[self::RETURNED]) ) {
-            $result[self::RETURNED] = _x('Vrátilo se zpět', 'Order status', 'flash-services');
+            $result[self::RETURNED] = _x('Vráceno na sklad', 'Order status', 'flash-services');
         }
 
         return $result;
     }
 
     /**
-     * Adds "Změnit stav na Vrátilo se zpět" to the bulk actions of the order list.
+     * Adds "Změnit stav na Vráceno na sklad" to the bulk actions of the order list.
      */
     public function add_bulk_action ( $actions ): array
     {
         $actions = is_array($actions) ? $actions : [];
-        $actions['mark_returned'] = __('Změnit stav na Vrátilo se zpět', 'flash-services');
+        $actions['mark_returned'] = __('Změnit stav na Vráceno na sklad', 'flash-services');
 
         return $actions;
     }
