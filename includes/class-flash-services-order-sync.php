@@ -340,6 +340,21 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             return $result;
         }
 
+        // WooCommerce turns an unknown status into "pending" – never let that happen
+        // (e.g. when the snippet registering Zabaleno / Na cestě is switched off).
+        if ( function_exists('wc_get_order_statuses') && !array_key_exists('wc-' . $target, wc_get_order_statuses()) ) {
+            $this->log(
+                'warning',
+                'Target order status is not registered, status left unchanged.',
+                [
+                    'order_number' => $this->prefix . $order->get_order_number(),
+                    'target'       => 'wc-' . $target,
+                ]
+            );
+
+            return $result;
+        }
+
         $order->update_status($target, sprintf('WMS: %s', '' !== $shipping_status ? $shipping_status : $status));
         $result['new_status'] = $target;
 
