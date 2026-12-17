@@ -1,0 +1,187 @@
+=== Flash Services API ===
+Contributors: kopka
+Donate link: https://nive.sk
+Tags: woocommerce, wms, shipping, parcelshop, bundle
+Requires at least: 5.8
+Tested up to: 6.5
+Requires PHP: 7.4
+Stable tag: 1.3
+License: GPLv2 or later
+License URI: http://www.gnu.org/licenses/gpl-2.0.html
+
+WooCommerce napojenie na Flash WMS/Stockisimo API pre odosielanie objednavok, produktov a synchronizaciu stavov zasielok.
+
+== Description ==
+
+Flash Services API prepaja WooCommerce s Flash WMS/Stockisimo API.
+
+Plugin riesi:
+
+* odoslanie objednavky do WMS pri stave `processing`,
+* rucne odoslanie vybranych objednavok z administracie,
+* rucne odoslanie vybranych produktov do WMS,
+* mapovanie WooCommerce doprav na dopravne typy z WMS,
+* odoslanie ID vydajneho miesta ako `shipping_extern_id`,
+* podporu PPL Parcelshop, GLS, DPD a Packeta/Zasilkovna pickup ID,
+* volitelny export vybranych bundle produktov ako hlavny bundle produkt,
+* REST endpoint pre externu synchronizaciu stavov objednavok z WMS,
+* podporu WooCommerce HPOS pre vlastne meta data objednavok,
+* zobrazenie viacerych sledovacich cisel v administracii a e-maile `Na ceste`.
+
+== Installation ==
+
+1. Nahrajte plugin do `wp-content/plugins/flash-services2`.
+2. Aktivujte plugin vo WordPress administracii.
+3. Skontrolujte, ze je aktivny WooCommerce.
+4. Otvorte `WooCommerce > Nastavenia > Flash Shipping`.
+5. Vyplnte API Token, API Secret a pripadne zapnite Dev mod.
+6. Kliknite na `Synchronizovat dopravy`, aby sa nacitali dopravne typy z WMS.
+7. Pri kazdej WooCommerce doprave vyberte zodpovedajuci WMS dopravny typ.
+
+== Nastavenia ==
+
+= API Token a API Secret =
+
+Pouzivaju sa pri komunikacii s WMS API. Pre REST synchronizaciu je vhodne nastavit samostatny `Sync Secret`.
+
+= Sync Secret =
+
+Samostatny secret pre externu synchronizaciu objednavok. Odporucana hlavicka je `X-Flash-Sync-Secret`.
+
+Po prechode externeho volania na tuto hlavicku vypnite nastavenia `Povolit prihlasenie v URL` a `Povolit WMS udaje pre sync`.
+
+= Tracking v e-mailoch =
+
+Do bezneho WordPress obsahu alebo textoveho elementu vo VillaTheme WooCommerce Email Template Customizer mozete vlozit:
+
+`[flash_services_tracking]`
+
+Vo VillaTheme funguje aj placeholder:
+
+`{flash_services_tracking}`
+
+Obe moznosti vypisu vsetky sledovacie cisla aktualnej objednavky ako odkazy. Ak sablona obsahuje aj WC Hook `woocommerce_email_order_meta`, pouzite iba jednu z tychto moznosti, aby sa tracking nevypisal dvakrat.
+
+= Dev mod =
+
+Pri zapnutom Dev mode plugin pouziva demo Stockisimo API. Pri vypnutom mode pouziva produkcne API.
+
+= Prefix objednavky =
+
+Prefix sa prida pred cislo objednavky odosielane do WMS.
+
+= Mapovanie doprav =
+
+Po synchronizacii doprav z WMS sa pri kazdej WooCommerce doprave vyberie WMS dopravny typ.
+
+= ID vydajneho miesta =
+
+Najprv v nastaveni `Dopravy s vydajnym miestom` vyberte WooCommerce dopravy, pri ktorych sa ma posielat `shipping_extern_id`.
+
+Iba pre vybrane dopravy sa zobrazi pole pre meta kluce, z ktorych sa ma citat pickup/parcelshop ID. Klucov moze byt viac, oddeluju sa ciarkou, bodkociarkou alebo medzerou.
+
+Pod polom sa zobrazuju zname kluce pre konkretnu dopravnu metodu a kluce najdene v poslednych objednavkach s rovnakou dopravou. Kliknutim na navrhnuty kluc sa doplni do pola.
+
+Plugin hlada hodnotu najprv v meta datach shipping polozky objednavky, potom cez WooCommerce order meta API a nakoniec cez legacy `get_post_meta()` pre kompatibilitu s dopravnymi pluginmi. Ak doprava nie je vybrana v zozname `Dopravy s vydajnym miestom`, `shipping_extern_id` sa pre nu neposiela.
+
+Pre PPL Parcelshop su prednastavene bezne kluce:
+
+* `_ppl_id`
+* `ppl_id`
+* `_ppl_data`
+* `ppl_data`
+* `ppl_parcelshop_id`
+* `_ppl_parcelshop_id`
+* `ppl_parcel_shop_id`
+* `_ppl_parcel_shop_id`
+* `ppl_pickup_id`
+* `_ppl_pickup_id`
+* `parcelshop_id`
+* `_parcelshop_id`
+* `pickup_id`
+* `_pickup_id`
+* `pickup_point_id`
+* `_pickup_point_id`
+
+Hodnota sa do WMS odosiela ako `shipping_extern_id`.
+
+== Bundle produkty ==
+
+V nastaveniach je pole `Bundle produkty posielat ako hlavny produkt`.
+
+Ak je bundle produkt v zozname:
+
+* do WMS sa odosle samotny bundle produkt,
+* jeho polozky sa v exporte objednavky preskocia,
+* pri WPML prekladoch sa vybrany produkt normalizuje na produkt v hlavnom jazyku.
+
+Ak bundle produkt nie je v zozname:
+
+* zachova sa povodne spravanie,
+* bundle parent sa neposiela,
+* do WMS sa odoslu jednotlive polozky bundle produktu.
+
+== REST sync endpoint ==
+
+Endpoint:
+
+`/wp-json/flash-sync/v1/orders/`
+
+Parametre:
+
+* `limit` - pocet objednavok v davke, minimum 1, maximum 50, predvolene 20.
+* `page` - stranka davky, minimum 1.
+* `run_id` - identifikator stabilneho snapshotu; pri dalsej davke sa prevezme z `next_url`.
+
+Autorizacia:
+
+* prihlaseny pouzivatel s pravom `manage_woocommerce`,
+* odporucana hlavicka `X-Flash-Sync-Secret`, alebo
+* legacy hlavicky `X-ApiToken` a `X-ApiSecret`, ak su povolene v nastaveniach.
+
+Pre spatnu kompatibilitu moze endpoint podporovat aj query parametre, ale iba ked je zapnute nastavenie `Povolit prihlasenie v URL`. Prihlasovacie udaje v URL sa neodporucaju.
+
+== Logging ==
+
+API chyby sa zapisuju cez WooCommerce logger so zdrojom `flash-services`.
+
+Logy najdete v administracii:
+
+`WooCommerce > Status > Logs`
+
+Plugin neloguje API tokeny, API secret, Sync Secret ani telo chybovej odpovede. Pri chybach uklada iba technicke info ako endpoint, HTTP status, velkost odpovede, cislo objednavky alebo kod produktu.
+
+== Hooks ==
+
+Plugin ponuka filtre pre upravu spravania bez zasahu do jadra pluginu:
+
+* `flash_services_pickup_external_id`
+* `flash_services_pickup_external_id_enabled`
+* `flash_services_pickup_external_id_meta_keys`
+* `flash_services_bundle_parent_product_ids`
+* `flash_services_order_item_is_selected_bundle_child`
+* `flash_services_log_successful_requests`
+* `flash_services_tracking_carrier`
+* `flash_services_should_render_tracking_in_email`
+
+== Manualne testovanie ==
+
+Manualny testovaci checklist je v subore `TESTING.md`.
+
+== Changelog ==
+
+= 1.3 =
+* Pridana podpora PPL Parcelshop ID cez `shipping_extern_id`.
+* Pridane admin mapovanie meta klucov pre ID vydajneho miesta.
+* Pridany vyber bundle produktov, ktore sa maju odosielat ako samotny bundle.
+* Refaktor exportu objednavky do samostatnych helperov/resolverov.
+* Pridany WooCommerce logging API chyb.
+* Upraveny REST sync endpoint a dokumentacia.
+* Pridana HPOS kompatibilita vlastnych order meta dat.
+* Synchronizacia pouziva stabilny snapshot a nevracia objednavky do starsieho stavu.
+* Pridany samostatny Sync Secret, zamok synchronizacie a bezpecnejsie logovanie.
+* Opravena fakturacna adresa, vlastne cisla objednavok a SKU variacii.
+* Pridana podpora viacerych sledovacich cisel a odkazov na dopravcov.
+
+= 1.2 =
+* Povodna verzia pluginu pred refaktorom.

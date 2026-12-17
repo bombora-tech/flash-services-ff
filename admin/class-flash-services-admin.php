@@ -1,0 +1,424 @@
+<?php
+
+/**
+ * The admin-specific functionality of the plugin.
+ *
+ * @link       https://nive.sk
+ * @since      1.0.0
+ *
+ * @package    Flash_Services
+ * @subpackage Flash_Services/admin
+ */
+
+class Flash_Services_Admin
+{
+    public function __construct( $plugin_name, $version )
+    {
+    }
+
+    /**
+     * Displays WMS tracking links in the WooCommerce order admin detail.
+     */
+    public function display_wms_packages_in_order_admin( $order ) {
+        if ( !$order instanceof WC_Order ) {
+            return;
+        }
+
+        $tracking_links = (new Flash_Services_Order_Tracking())->get_tracking_links_for_order($order);
+
+        if ( empty($tracking_links) ) {
+            return;
+        }
+
+        echo '<p><strong>' . esc_html__( 'Sledovací čísla:', 'flash-services' ) . '</strong></p>';
+        echo '<ul style="margin:0 0 12px 0;">';
+
+        foreach ( $tracking_links as $tracking_link ) {
+            echo '<li>';
+
+            if ( '' !== $tracking_link['url'] ) {
+                echo '<a href="' . esc_url($tracking_link['url']) . '" target="_blank" rel="noopener noreferrer">' . esc_html($tracking_link['number']) . '</a>';
+            } else {
+                echo esc_html($tracking_link['number']);
+            }
+
+            echo '</li>';
+        }
+
+        echo '</ul>';
+    }
+
+
+    /**
+     * Registers the Flash Shipping settings page in WooCommerce.
+     */
+    public function add_settings_page( $settings ) {
+        if ( ! class_exists( 'Flash_Services_Shipping_Tab' ) ) {
+            require_once plugin_dir_path( dirname( __FILE__ ) ) . 'admin/class-flash-services-shipping-tab.php';
+        }
+
+        if ( class_exists( 'Flash_Services_Shipping_Tab' ) ) {
+            $settings[] = new Flash_Services_Shipping_Tab();
+        }
+
+        return $settings;
+    }
+
+    public function render_product_search_field( $value ): void {
+        $field_id    = isset( $value['id'] ) ? (string) $value['id'] : '';
+        $field_title = isset( $value['title'] ) ? (string) $value['title'] : ( $value['name'] ?? '' );
+        $field_value = isset( $value['value'] ) ? (array) $value['value'] : [];
+        $description = isset( $value['desc'] ) ? (string) $value['desc'] : '';
+        $product_ids = array_filter( array_map( 'absint', $field_value ) );
+
+        ?>
+        <tr>
+            <th scope="row" class="titledesc">
+                <label for="<?php echo esc_attr( $field_id ); ?>"><?php echo esc_html( $field_title ); ?></label>
+            </th>
+            <td class="forminp forminp-flash-services-product-search">
+                <select
+                    class="wc-product-search"
+                    multiple="multiple"
+                    style="width: 50%;"
+                    id="<?php echo esc_attr( $field_id ); ?>"
+                    name="<?php echo esc_attr( $field_id ); ?>[]"
+                    data-placeholder="<?php esc_attr_e( 'Vyhľadať produkt...', 'flash-services' ); ?>"
+                    data-action="woocommerce_json_search_products"
+                >
+                    <?php
+                    foreach ( $product_ids as $product_id ) {
+                        $product = wc_get_product( $product_id );
+
+                        if ( ! $product ) {
+                            continue;
+                        }
+
+                        echo '<option value="' . esc_attr( $product_id ) . '" selected="selected">'
+                                . esc_html( wp_strip_all_tags( $product->get_formatted_name() ) )
+                                . '</option>';
+                    }
+                    ?>
+                </select>
+                <?php if ( '' !== $description ) : ?>
+                    <p class="description"><?php echo esc_html( $description ); ?></p>
+                <?php endif; ?>
+            </td>
+        </tr>
+        <?php
+    }
+
+    public function render_meta_key_input_field( $value ): void {
+        $field_id          = isset( $value['id'] ) ? (string) $value['id'] : '';
+        $field_title       = isset( $value['title'] ) ? (string) $value['title'] : ( $value['name'] ?? '' );
+        $field_value       = isset( $value['value'] ) ? (string) $value['value'] : (string)get_option($field_id, '');
+        $description       = isset( $value['desc'] ) ? (string) $value['desc'] : '';
+        $suggestions       = isset( $value['suggestions'] ) && is_array( $value['suggestions'] ) ? $value['suggestions'] : [];
+        $suggestions       = array_values( array_unique( array_filter( array_map( 'strval', $suggestions ) ) ) );
+        $datalist_id       = $field_id . '_suggestions';
+        $placeholder       = $value['custom_attributes']['placeholder'] ?? '';
+
+        ?>
+        <tr>
+            <th scope="row" class="titledesc">
+                <label for="<?php echo esc_attr( $field_id ); ?>"><?php echo esc_html( $field_title ); ?></label>
+            </th>
+            <td class="forminp forminp-text">
+                <input
+                    name="<?php echo esc_attr( $field_id ); ?>"
+                    id="<?php echo esc_attr( $field_id ); ?>"
+                    type="text"
+                    style="min-width: 420px; max-width: 100%;"
+                    value="<?php echo esc_attr( $field_value ); ?>"
+                    placeholder="<?php echo esc_attr( $placeholder ); ?>"
+                    list="<?php echo esc_attr( $datalist_id ); ?>"
+                />
+
+                <?php if ( !empty($suggestions) ) : ?>
+                    <datalist id="<?php echo esc_attr( $datalist_id ); ?>">
+                        <?php foreach ( $suggestions as $suggestion ) : ?>
+                            <option value="<?php echo esc_attr( $suggestion ); ?>"></option>
+                        <?php endforeach; ?>
+                    </datalist>
+                <?php endif; ?>
+
+                <?php if ( !empty($suggestions) ) : ?>
+                    <p class="description">
+                        <?php echo esc_html__( 'Známe alebo nájdené kľúče - kliknutím pridáte kľúč do poľa:', 'flash-services' ); ?>
+                        <?php foreach ( $suggestions as $suggestion ) : ?>
+                            <button
+                                type="button"
+                                class="button-link"
+                                style="display:inline-block;margin:2px 6px 2px 0;"
+                                onclick="(function(input,key){if(!input){return;}var parts=input.value.split(/[\s,;]+/).filter(Boolean);if(parts.indexOf(key)===-1){parts.push(key);}input.value=parts.join(', ');})(document.getElementById('<?php echo esc_js( $field_id ); ?>'), '<?php echo esc_js( $suggestion ); ?>');"
+                            ><code><?php echo esc_html( $suggestion ); ?></code></button>
+                        <?php endforeach; ?>
+                    </p>
+                <?php else : ?>
+                    <p class="description">
+                        <?php echo esc_html__( 'Zatiaľ sa nenašli žiadne uložené kľúče pre túto dopravu. Po prvej objednávke s výdajným miestom sa tu môžu zobraziť návrhy.', 'flash-services' ); ?>
+                    </p>
+                <?php endif; ?>
+
+                <?php if ( '' !== $description ) : ?>
+                    <p class="description"><?php echo esc_html( $description ); ?></p>
+                <?php endif; ?>
+            </td>
+        </tr>
+        <?php
+    }
+
+    public function render_shipping_method_multiselect_field( $value ): void {
+        $field_id    = isset( $value['id'] ) ? (string) $value['id'] : '';
+        $field_title = isset( $value['title'] ) ? (string) $value['title'] : ( $value['name'] ?? '' );
+        $description = isset( $value['desc'] ) ? (string) $value['desc'] : '';
+        $options     = isset( $value['options'] ) && is_array( $value['options'] ) ? $value['options'] : [];
+        $selected    = get_option($field_id, []);
+
+        if ( !is_array($selected) ) {
+            $selected = preg_split('/[\s,;]+/', (string)$selected, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        }
+
+        $selected = array_values(array_unique(array_filter(array_map('strval', $selected))));
+
+        ?>
+        <tr>
+            <th scope="row" class="titledesc">
+                <label for="<?php echo esc_attr( $field_id ); ?>"><?php echo esc_html( $field_title ); ?></label>
+            </th>
+            <td class="forminp forminp-multiselect">
+                <select
+                    name="<?php echo esc_attr( $field_id ); ?>[]"
+                    id="<?php echo esc_attr( $field_id ); ?>"
+                    multiple="multiple"
+                    class="wc-enhanced-select"
+                    style="min-width: 420px; max-width: 100%;"
+                    data-placeholder="<?php esc_attr_e( 'Vyberte dopravy...', 'flash-services' ); ?>"
+                >
+                    <?php foreach ( $options as $option_value => $option_label ) : ?>
+                        <option
+                            value="<?php echo esc_attr( $option_value ); ?>"
+                            <?php selected( in_array((string)$option_value, $selected, true) ); ?>
+                        >
+                            <?php echo esc_html( $option_label ); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+
+                <?php if ( '' !== $description ) : ?>
+                    <p class="description"><?php echo esc_html( $description ); ?></p>
+                <?php endif; ?>
+
+                <p class="description">
+                    <?php echo esc_html__( 'Len pre vybrané dopravy sa nižšie zobrazí nastavenie meta kľúčov a iba tie môžu posielať shipping_extern_id.', 'flash-services' ); ?>
+                </p>
+            </td>
+        </tr>
+        <?php
+    }
+
+    public function render_order_payload_preview_field( $value ): void {
+        $field_id      = isset( $value['id'] ) ? (string) $value['id'] : 'flash_shipping_order_payload_preview';
+        $field_title   = isset( $value['title'] ) ? (string) $value['title'] : ( $value['name'] ?? '' );
+        $description   = isset( $value['desc'] ) ? (string) $value['desc'] : '';
+        $order_id      = isset( $_GET['flash_preview_order_id'] ) ? absint( wp_unslash( $_GET['flash_preview_order_id'] ) ) : 0;
+        $nonce         = isset( $_GET['flash_preview_nonce'] ) ? sanitize_text_field( wp_unslash( $_GET['flash_preview_nonce'] ) ) : '';
+        $preview_url   = add_query_arg(
+            [
+                'page'                   => 'wc-settings',
+                'tab'                    => 'flash_shipping',
+                'flash_preview_order_id' => '__ORDER_ID__',
+                'flash_preview_nonce'    => wp_create_nonce( 'flash_services_preview_order_payload' ),
+            ],
+            admin_url( 'admin.php' )
+        );
+        $preview_data  = null;
+        $preview_error = '';
+
+        if ( $order_id > 0 ) {
+            if ( ! current_user_can( 'manage_woocommerce' ) ) {
+                $preview_error = __( 'Nemáte oprávnenie zobraziť dáta objednávky.', 'flash-services' );
+            } elseif ( ! wp_verify_nonce( $nonce, 'flash_services_preview_order_payload' ) ) {
+                $preview_error = __( 'Neplatný bezpečnostný token. Skúste náhľad spustiť znova.', 'flash-services' );
+            } else {
+                $preview_data = $this->get_order_payload_preview( $order_id );
+            }
+        }
+
+        ?>
+        <tr>
+            <th scope="row" class="titledesc">
+                <label for="<?php echo esc_attr( $field_id ); ?>"><?php echo esc_html( $field_title ); ?></label>
+            </th>
+            <td class="forminp forminp-text">
+                <input
+                    id="<?php echo esc_attr( $field_id ); ?>"
+                    type="number"
+                    min="1"
+                    step="1"
+                    value="<?php echo esc_attr( $order_id ?: '' ); ?>"
+                    placeholder="<?php esc_attr_e( 'ID objednávky', 'flash-services' ); ?>"
+                    style="width: 160px;"
+                />
+                <button
+                    type="button"
+                    class="button"
+                    data-preview-url="<?php echo esc_attr( $preview_url ); ?>"
+                    onclick="(function(button){var input=document.getElementById('<?php echo esc_js( $field_id ); ?>');var id=input ? input.value : '';if(!id){return;}window.location.href=button.getAttribute('data-preview-url').replace('__ORDER_ID__', encodeURIComponent(id));})(this);"
+                >
+                    <?php echo esc_html__( 'Zobraziť dáta', 'flash-services' ); ?>
+                </button>
+
+                <?php if ( '' !== $description ) : ?>
+                    <p class="description"><?php echo esc_html( $description ); ?></p>
+                <?php endif; ?>
+
+                <?php if ( '' !== $preview_error ) : ?>
+                    <p class="notice notice-error inline" style="padding:8px 12px;"><?php echo esc_html( $preview_error ); ?></p>
+                <?php endif; ?>
+
+                <?php if ( null !== $preview_data ) : ?>
+                    <?php
+                    $payload      = $preview_data['payload'] ?? $preview_data;
+                    $debug        = $preview_data['pickup_external_id_debug'] ?? [];
+                    $preview_json = wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+                    $debug_json   = wp_json_encode( $debug, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+                    ?>
+                    <p>
+                        <strong>
+                            <?php
+                            printf(
+                                /* translators: %d: WooCommerce order ID. */
+                                esc_html__( 'Payload pre objednávku #%d:', 'flash-services' ),
+                                $order_id
+                            );
+                            ?>
+                        </strong>
+                    </p>
+                    <textarea
+                        readonly="readonly"
+                        style="width:100%;min-height:420px;font-family:Menlo,Consolas,monospace;font-size:12px;"
+                    ><?php echo esc_textarea( false !== $preview_json ? $preview_json : '' ); ?></textarea>
+
+                    <p>
+                        <strong><?php echo esc_html__( 'Diagnostika výdajného miesta:', 'flash-services' ); ?></strong>
+                    </p>
+                    <textarea
+                        readonly="readonly"
+                        style="width:100%;min-height:320px;font-family:Menlo,Consolas,monospace;font-size:12px;"
+                    ><?php echo esc_textarea( false !== $debug_json ? $debug_json : '' ); ?></textarea>
+                <?php endif; ?>
+            </td>
+        </tr>
+        <?php
+    }
+
+    private function get_order_payload_preview( int $order_id ): array {
+        if ( ! class_exists( 'Flash_Services_Order' ) ) {
+            require_once plugin_dir_path( dirname( __FILE__ ) ) . 'includes/class-flash-services-order.php';
+        }
+
+        $order_handler = new Flash_Services_Order( false );
+
+        return $order_handler->get_order_preview_data( $order_id );
+    }
+
+    public function sanitize_bundle_parent_product_ids( $value, $option, $raw_value ): array {
+        $product_ids = array_filter( array_map( 'absint', (array) $raw_value ) );
+        $product_ids = array_map( [ 'Flash_Services_Product_Helper', 'get_default_product_id' ], $product_ids );
+        $product_ids = array_filter( array_map( 'absint', $product_ids ) );
+
+        return array_values( array_unique( $product_ids ) );
+    }
+
+    public function sanitize_external_shipping_method_ids( $value, $option, $raw_value ): array {
+        $method_ids = array_filter(array_map('sanitize_text_field', array_map('strval', (array)$raw_value)));
+
+        return array_values(array_unique($method_ids));
+    }
+
+
+    public function fetch_shipping_methods_from_api() {
+        $page    = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+        $tab     = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
+        $do_sync = isset( $_GET['do_sync'] ) ? sanitize_text_field( wp_unslash( $_GET['do_sync'] ) ) : '';
+
+        if (
+            'wc-settings' === $page
+            && 'flash_shipping' === $tab
+            && '1' === $do_sync
+        ) {
+            if ( ! current_user_can( 'manage_woocommerce' ) ) {
+                return;
+            }
+
+            check_admin_referer( 'flash_services_sync_shipping_methods' );
+
+            $result = $this->sync_shipping_methods();
+
+            if ( is_wp_error($result) ) {
+                $message = $result->get_error_message();
+
+                add_action( 'admin_notices', static function () use ( $message ) {
+                    echo '<div class="notice notice-error is-dismissible"><p>' .
+                         esc_html($message) .
+                         '</p></div>';
+                } );
+
+                return;
+            }
+
+            add_action( 'admin_notices', static function () {
+                echo '<div class="notice notice-success is-dismissible"><p>' .
+                     esc_html__( 'Dopravy boli úspešne synchronizované.', 'flash-services' ) .
+                     '</p></div>';
+            } );
+        }
+    }
+
+    /**
+     * Loads WMS shipping types without deleting a valid previous configuration on failure.
+     */
+    private function sync_shipping_methods()
+    {
+
+        $flash_api = new Flash_Services_Connector();
+        $response = $flash_api->get_response_get('shipping_type/');
+
+        if ( !is_array($response) || !isset($response['results']) || !is_array($response['results']) ) {
+            return new WP_Error(
+                'flash_services_shipping_sync_failed',
+                sprintf(
+                    /* translators: %s: WMS API error message. */
+                    __('Dopravy sa nepodarilo synchronizovať. Pôvodné mapovanie zostalo zachované. %s', 'flash-services'),
+                    $flash_api->get_error_status()
+                )
+            );
+        }
+
+        $shipping_types = [];
+
+        foreach ( $response['results'] as $shipping_type ) {
+            if ( ! is_array( $shipping_type ) ) {
+                continue;
+            }
+
+            $shipping_id   = isset( $shipping_type['id'] ) ? sanitize_text_field( (string) $shipping_type['id'] ) : '';
+            $shipping_name = isset( $shipping_type['name'] ) ? sanitize_text_field( (string) $shipping_type['name'] ) : '';
+
+            if ( '' === $shipping_id || '' === $shipping_name ) {
+                continue;
+            }
+
+            $shipping_types[] = [
+                'id'   => $shipping_id,
+                'name' => $shipping_name,
+            ];
+        }
+
+        update_option('flash_shipping_types', $shipping_types, false);
+
+        return true;
+    }
+
+}

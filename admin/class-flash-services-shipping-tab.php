@@ -1,0 +1,441 @@
+<?php
+
+if ( class_exists('WC_Settings_Page') ) {
+
+    class Flash_Services_Shipping_Tab extends WC_Settings_Page
+    {
+        private const PICKUP_SUGGESTIONS_TRANSIENT = 'flash_services_pickup_meta_suggestions';
+
+        private $recent_pickup_meta_key_suggestions = null;
+
+        public function __construct ()
+        {
+            $this->id    = 'flash_shipping';
+            $this->label = __('Flash Shipping', 'flash-services');
+
+            parent::__construct();
+        }
+
+        protected function get_own_sections ()
+        {
+            return [
+                ''         => __('API', 'flash-services'),
+                'orders'   => __('Objednávky', 'flash-services'),
+                'shipping' => __('Dopravy', 'flash-services'),
+            ];
+        }
+
+        public function get_settings ( $current_section = '' )
+        {
+            switch ( $current_section ) {
+                case 'orders':
+                    return $this->getOrderSettings();
+                case 'shipping':
+                    return $this->getShippingSettings();
+                case '':
+                default:
+                    return $this->getApiSettings();
+            }
+        }
+
+        private function getApiSettings (): array
+        {
+            return [
+                [
+                    'name' => __('Nastavenia API', 'flash-services'),
+                    'type' => 'title',
+                    'id'   => 'flash_shipping_api_title',
+                ],
+                [
+                    'name'    => __('Dev Mód', 'flash-services'),
+                    'id'      => 'flash_shipping_dev_mode',
+                    'type'    => 'checkbox',
+                    'desc'    => __('Povoliť dev mód pre testovanie služieb Flash.', 'flash-services'),
+                    'default' => 'no',
+                ],
+                [
+                    'name'     => __('API Token', 'flash-services'),
+                    'id'       => 'flash_shipping_api_token',
+                    'type'     => 'password',
+                    'desc'     => __('Token pre API prístup k službám Flash.', 'flash-services'),
+                    'autoload' => false,
+                ],
+                [
+                    'name'     => __('API Sekret', 'flash-services'),
+                    'id'       => 'flash_shipping_api_secret',
+                    'type'     => 'password',
+                    'desc'     => __('Sekret pre API prístup k službám Flash.', 'flash-services'),
+                    'autoload' => false,
+                ],
+                [
+                    'name'     => __('Sync Secret', 'flash-services'),
+                    'id'       => 'flash_shipping_sync_secret',
+                    'type'     => 'password',
+                    'desc'     => __('Samostatný secret pre externú synchronizáciu. Posielajte ho v hlavičke X-Flash-Sync-Secret.', 'flash-services'),
+                    'autoload' => false,
+                ],
+                [
+                    'name'     => __('Povoliť prihlásenie v URL', 'flash-services'),
+                    'id'       => 'flash_shipping_allow_sync_query_auth',
+                    'type'     => 'checkbox',
+                    'desc'     => __('Legacy režim. Po úprave externého volania na HTTP hlavičky ho vypnite.', 'flash-services'),
+                    'default'  => 'yes',
+                    'autoload' => false,
+                ],
+                [
+                    'name'     => __('Povoliť WMS údaje pre sync', 'flash-services'),
+                    'id'       => 'flash_shipping_allow_legacy_sync_auth',
+                    'type'     => 'checkbox',
+                    'desc'     => __('Legacy režim. Po nastavení Sync Secretu ho vypnite.', 'flash-services'),
+                    'default'  => 'yes',
+                    'autoload' => false,
+                ],
+                [
+                    'name' => __('Test dát objednávky', 'flash-services'),
+                    'id'   => 'flash_shipping_order_payload_preview',
+                    'type' => 'flash_services_order_payload_preview',
+                    'desc' => __(
+                        'Zadajte ID objednávky a zobrazí sa JSON payload, ktorý by plugin poslal do WMS. Nič sa neodošle.',
+                        'flash-services'
+                    ),
+                ],
+                [
+                    'type' => 'sectionend',
+                    'id'   => 'flash_shipping_api_title',
+                ],
+            ];
+        }
+
+        private function getOrderSettings (): array
+        {
+            return [
+                [
+                    'name' => __('Nastavenia objednávok', 'flash-services'),
+                    'type' => 'title',
+                    'id'   => 'flash_shipping_order_title',
+                ],
+                [
+                    'name' => __('Prefix objednávky', 'flash-services'),
+                    'id'   => 'flash_shipping_order_prefix',
+                    'type' => 'text',
+                    'desc' => __('Prefix objednávky, ktorý sa použije pri vytváraní objednávok.', 'flash-services'),
+                ],
+                [
+                    'name'     => __('Bundle produkty posielať ako hlavný produkt', 'flash-services'),
+                    'id'       => 'flash_shipping_bundle_parent_product_ids',
+                    'type'     => 'flash_services_product_search',
+                    'desc'     => __(
+                        'Vyberte bundle produkty, ktoré sa majú do WMS posielať ako jeden produkt. Ak bundle nie je v zozname, odošlú sa jeho položky ako doteraz.',
+                        'flash-services'
+                    ),
+                    'autoload' => false,
+                ],
+                [
+                    'type' => 'sectionend',
+                    'id'   => 'flash_shipping_order_title',
+                ],
+            ];
+        }
+
+        private function getShippingSettings (): array
+        {
+            $zones                        = $this->getShippingZones();
+            $type_options                 = $this->getTypeShipping();
+            $external_shipping_method_ids = $this->getExternalShippingMethodIds();
+            $settings                     = [
+                [
+                    'name' => __('Synchronizácia dopráv', 'flash-services'),
+                    'type' => 'title',
+                    'id'   => 'flash_shipping_sync_link',
+                    'desc' => '<a href="' . esc_url( wp_nonce_url( admin_url('admin.php?page=wc-settings&tab=flash_shipping&section=shipping&do_sync=1'), 'flash_services_sync_shipping_methods' ) ) . '" class="button button-primary" style="margin-bottom: 20px;">' . esc_html__('Synchronizovať dopravy', 'flash-services') . '</a>',
+                ],
+                [
+                    'name'     => __('Dopravy s výdajným miestom', 'flash-services'),
+                    'id'       => 'flash_shipping_external_id_shipping_methods',
+                    'type'     => 'flash_services_shipping_method_multiselect',
+                    'desc'     => __(
+                        'Vyberte iba tie WooCommerce dopravy, pri ktorých sa má hľadať a posielať ID výdajného miesta ako shipping_extern_id.',
+                        'flash-services'
+                    ),
+                    'options'  => $this->getExternalShippingMethodOptions($zones),
+                    'autoload' => false,
+                ],
+                [
+                    'type' => 'sectionend',
+                    'id'   => 'flash_shipping_sync_link',
+                ],
+            ];
+
+            foreach ( $zones as $zone ) {
+                $zone_name = isset($zone['zone_name']) ? sanitize_text_field((string)$zone['zone_name']) : __('Zóna bez názvu', 'flash-services');
+                $zone_id   = 'flash_shipping_zone_' . (int)$zone['zone_id'];
+
+                $settings[] = [
+                    'name' => sprintf(
+                        /* translators: %s: WooCommerce shipping zone name. */
+                        __('Nastavenia pre zónu: %s', 'flash-services'),
+                        $zone_name
+                    ),
+                    'type' => 'title',
+                    'id'   => $zone_id,
+                ];
+
+                foreach ( $zone['shipping_methods'] as $method ) {
+                    $instance_id                  = isset($method->instance_id) ? (string)$method->instance_id : '';
+                    $method_title                 = wp_strip_all_tags($method->get_title());
+                    $setting_key                  = 'flash_shipping_id_' . $instance_id;
+                    $external_id_keys_setting_key = 'flash_shipping_external_id_meta_keys_' . $instance_id;
+
+                    if ( '' === $instance_id ) {
+                        continue;
+                    }
+
+                    $settings[] = [
+                        'name'     => $method_title,
+                        'id'       => $setting_key,
+                        'type'     => 'select',
+                        'options'  => $type_options,
+                        'autoload' => false,
+                    ];
+
+                    if ( in_array($instance_id, $external_shipping_method_ids, true) ) {
+                        $settings[] = [
+                            'name'              => sprintf(
+                                /* translators: %s: WooCommerce shipping method title. */
+                                __('%s - ID výdajného miesta', 'flash-services'),
+                                $method_title
+                            ),
+                            'id'                => $external_id_keys_setting_key,
+                            'type'              => 'flash_services_meta_key_input',
+                            'desc'              => __(
+                                'Voliteľné. Meta kľúče alebo podporované zdroje oddeľte čiarkou, bodkočiarkou alebo medzerou. Pre hodnotu vo vnútri poľa použite bodku, napríklad _ppl_data.code. Hodnota packetery_order načíta point_id z tabuľky packetery_order.',
+                                'flash-services'
+                            ),
+                            'suggestions'       => $this->getPickupMetaKeySuggestions($method),
+                            'custom_attributes' => [
+                                'placeholder' => '_ppl_data.code, packetery_order, tgls_pickup_id, _dpd_parcel_shop_id',
+                            ],
+                            'autoload'          => false,
+                        ];
+                    }
+                }
+
+                $settings[] = [
+                    'type' => 'sectionend',
+                    'id'   => $zone_id,
+                ];
+            }
+
+            return $settings;
+        }
+
+        /**
+         * Returns all WooCommerce shipping zones, including the fallback zone.
+         */
+        private function getShippingZones (): array
+        {
+            $zones         = WC_Shipping_Zones::get_zones();
+            $fallback_zone = new WC_Shipping_Zone(0);
+
+            if ( !isset($zones[0]) ) {
+                $zones[0]                     = $fallback_zone->get_data();
+                $zones[0]['zone_id']          = 0;
+                $zones[0]['shipping_methods'] = $fallback_zone->get_shipping_methods(false, 'admin');
+            }
+
+            return $zones;
+        }
+
+        private function getPickupMetaKeySuggestions ( $method ): array
+        {
+            $method_id   = isset($method->id) ? (string)$method->id : '';
+            $instance_id = isset($method->instance_id) ? (string)$method->instance_id : '';
+            $resolver    = new Flash_Services_Pickup_External_Id_Resolver();
+            $found_keys  = $this->getRecentPickupMetaKeySuggestions();
+            $keys        = array_merge(
+                $resolver->get_default_meta_keys_for_method($method_id),
+                $found_keys['instances'][$instance_id] ?? [],
+                $found_keys['methods'][$method_id] ?? []
+            );
+
+            return array_values(array_unique(array_filter($keys)));
+        }
+
+        private function getExternalShippingMethodIds (): array
+        {
+            $method_ids = get_option('flash_shipping_external_id_shipping_methods', []);
+
+            if ( !is_array($method_ids) ) {
+                $method_ids = preg_split('/[\s,;]+/', (string)$method_ids, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            }
+
+            return array_values(array_unique(array_filter(array_map('strval', $method_ids))));
+        }
+
+        private function getExternalShippingMethodOptions ( array $zones ): array
+        {
+            $options = [];
+
+            foreach ( $zones as $zone ) {
+                $zone_name = isset($zone['zone_name']) ? sanitize_text_field((string)$zone['zone_name']) : '';
+
+                foreach ( $zone['shipping_methods'] as $method ) {
+                    $instance_id = isset($method->instance_id) ? (string)$method->instance_id : '';
+
+                    if ( '' === $instance_id ) {
+                        continue;
+                    }
+
+                    $method_title = wp_strip_all_tags($method->get_title());
+                    $options[$instance_id] = sprintf(
+                        '%s - %s (#%s)',
+                        '' !== $zone_name ? $zone_name : __('Zóna bez názvu', 'flash-services'),
+                        $method_title,
+                        $instance_id
+                    );
+                }
+            }
+
+            return $options;
+        }
+
+        private function getRecentPickupMetaKeySuggestions (): array
+        {
+            if ( null !== $this->recent_pickup_meta_key_suggestions ) {
+                return $this->recent_pickup_meta_key_suggestions;
+            }
+
+            $cached_suggestions = get_transient(self::PICKUP_SUGGESTIONS_TRANSIENT);
+
+            if ( is_array($cached_suggestions) ) {
+                $this->recent_pickup_meta_key_suggestions = $cached_suggestions;
+
+                return $cached_suggestions;
+            }
+
+            $suggestions = [
+                'instances' => [],
+                'methods'   => [],
+            ];
+
+            if ( !function_exists('wc_get_orders') ) {
+                $this->recent_pickup_meta_key_suggestions = $suggestions;
+
+                return $suggestions;
+            }
+
+            $order_statuses = function_exists('wc_get_order_statuses') ? array_keys(wc_get_order_statuses()) : [];
+            $orders         = wc_get_orders(
+                [
+                    'limit'   => 30,
+                    'status'  => $order_statuses,
+                    'orderby' => 'date',
+                    'order'   => 'DESC',
+                    'return'  => 'objects',
+                ]
+            );
+
+            foreach ( $orders as $order ) {
+                if ( !is_object($order) || !method_exists($order, 'get_items') ) {
+                    continue;
+                }
+
+                $order_meta_keys = $this->getLikelyPickupMetaKeys($order->get_meta_data());
+
+                foreach ( $order->get_items('shipping') as $shipping_item ) {
+                    $method_id   = method_exists($shipping_item, 'get_method_id') ? (string)$shipping_item->get_method_id() : '';
+                    $instance_id = method_exists($shipping_item, 'get_instance_id') ? (string)$shipping_item->get_instance_id() : '';
+                    $keys        = array_merge(
+                        $order_meta_keys,
+                        $this->getLikelyPickupMetaKeys($shipping_item->get_meta_data())
+                    );
+
+                    if ( empty($keys) ) {
+                        continue;
+                    }
+
+                    if ( '' !== $instance_id ) {
+                        $suggestions['instances'][$instance_id] = array_merge(
+                            $suggestions['instances'][$instance_id] ?? [],
+                            $keys
+                        );
+                    }
+
+                    if ( '' !== $method_id ) {
+                        $suggestions['methods'][$method_id] = array_merge(
+                            $suggestions['methods'][$method_id] ?? [],
+                            $keys
+                        );
+                    }
+                }
+            }
+
+            foreach ( $suggestions as $group => $items ) {
+                foreach ( $items as $key => $keys ) {
+                    $suggestions[$group][$key] = array_values(array_unique(array_filter($keys)));
+                }
+            }
+
+            $this->recent_pickup_meta_key_suggestions = $suggestions;
+            set_transient(self::PICKUP_SUGGESTIONS_TRANSIENT, $suggestions, 5 * MINUTE_IN_SECONDS);
+
+            return $suggestions;
+        }
+
+        private function getLikelyPickupMetaKeys ( array $meta_data ): array
+        {
+            $keys = [];
+
+            foreach ( $meta_data as $meta ) {
+                if ( !is_object($meta) || !method_exists($meta, 'get_data') ) {
+                    continue;
+                }
+
+                $data  = $meta->get_data();
+                $key   = isset($data['key']) ? (string)$data['key'] : '';
+                $value = $data['value'] ?? null;
+
+                if ( '' !== $key && $this->isLikelyPickupMetaKey($key, $value) ) {
+                    $keys[] = $key;
+                }
+            }
+
+            return array_values(array_unique($keys));
+        }
+
+        private function isLikelyPickupMetaKey ( string $key, $value ): bool
+        {
+            $key_lower = strtolower($key);
+
+            if ( preg_match('/ppl|parcel|pickup|point|shop|branch|packeta|packetery|zasilkovna|gls|dpd|pcl/', $key_lower) ) {
+                return true;
+            }
+
+            if ( is_array($value) || is_object($value) ) {
+                foreach ( array_keys((array)$value) as $value_key ) {
+                    if ( preg_match('/^(id|code|point_id|pickup_id|pickup_point_id|parcelshop_id|parcel_shop_id|pclshopid)$/', strtolower((string)$value_key)) ) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private function getTypeShipping (): array
+        {
+            $shipping_types = get_option('flash_shipping_types', []);
+            $type_options   = [ '' => __('Vyberte', 'flash-services') ];
+
+            foreach ( $shipping_types as $type ) {
+                if ( !is_array($type) || !isset($type['id'], $type['name']) ) {
+                    continue;
+                }
+
+                $type_options[$type['id']] = $type['name'];
+            }
+
+            return $type_options;
+        }
+    }
+}
