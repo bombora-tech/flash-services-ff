@@ -115,7 +115,7 @@ if ( class_exists('WC_Settings_Page') ) {
                     'id'      => 'flash_shipping_returned_status',
                     'type'    => 'select',
                     'class'   => 'wc-enhanced-select',
-                    'default' => 'wc-returned',
+                    'default' => 'wc-vraceno-na-sklad',
                     'options' => wc_get_order_statuses(),
                     'desc'    => __('Nastaví se, když zásilku příjemce odmítl nebo se vrací odesílateli (rej, pb, ret, rpa).', 'flash-services'),
                 ],

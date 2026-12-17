@@ -374,7 +374,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
      */
     public static function get_returned_status (): string
     {
-        return self::get_status_option('flash_shipping_returned_status', 'wc-returned');
+        return self::get_status_option('flash_shipping_returned_status', 'wc-vraceno-na-sklad');
     }
 
     private static function get_status_option ( string $option, string $default ): string

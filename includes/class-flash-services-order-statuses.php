@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Registers the custom order status "Vráceno na sklad" (wc-returned)
+ * Registers the custom order status "Vráceno na sklad" (wc-vraceno-na-sklad)
  * used when the carrier returns the parcel to the sender.
  *
  * @package    Flash_Services
@@ -10,7 +10,7 @@
 
 class Flash_Services_Order_Statuses
 {
-    public const RETURNED = 'wc-returned';
+    public const RETURNED = 'wc-vraceno-na-sklad';
 
     public function register_post_status (): void
     {
@@ -70,7 +70,7 @@ class Flash_Services_Order_Statuses
     public function add_bulk_action ( $actions ): array
     {
         $actions = is_array($actions) ? $actions : [];
-        $actions['mark_returned'] = __('Změnit stav na Vráceno na sklad', 'flash-services');
+        $actions['mark_vraceno-na-sklad'] = __('Změnit stav na Vráceno na sklad', 'flash-services');
 
         return $actions;
     }
@@ -80,6 +80,6 @@ class Flash_Services_Order_Statuses
      */
     public function print_admin_styles (): void
     {
-        echo '<style>.order-status.status-returned{background:#f8dda7;color:#94660c}</style>';
+        echo '<style>.order-status.status-vraceno-na-sklad{background:#f8dda7;color:#94660c}</style>';
     }
 }
