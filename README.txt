@@ -5,7 +5,7 @@ Tags: woocommerce, wms, shipping, parcelshop, bundle
 Requires at least: 5.8
 Tested up to: 6.5
 Requires PHP: 7.4
-Stable tag: 1.4
+Stable tag: 1.4.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -192,8 +192,11 @@ Vydání nové verze:
 
 1. Zvyšte `Version:` v hlavičce `flash-services.php`, konstantu `FLASH_SERVICES_VERSION` a `Stable tag` v tomto souboru.
 2. Doplňte changelog níže.
-3. Změny slučte do větve `main`.
-4. Na GitHubu vytvořte Release s tagem verze (např. `v1.5`). Release označený jako pre-release se ignoruje.
+3. Změny slučte do větve `main`. Tím je verze vydaná – weby ji nabídnou k aktualizaci.
+
+Updater bere verzi z hlavičky pluginu ve větvi `main`, dokud v repozitáři není žádný GitHub Release ani tag.
+Pokud někdy vytvoříte Release nebo tag, má přednost před větví – pak je nutné vydávat každou další verzi
+jako Release (s tagem, např. `v1.5`), jinak weby novější verzi z `main` neuvidí.
 
 WordPress kontroluje aktualizace zhruba každých 12 hodin. Okamžitě lze zkontrolovat odkazem
 „Zkontrolovat aktualizace“ u pluginu na stránce Pluginy.
@@ -205,6 +208,9 @@ Volitelně lze do `wp-config.php` přidat GitHub token (vyšší limit API, nutn
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.4.1 =
+* Testovací verze pro ověření aktualizace z GitHubu (bez změn kódu).
 
 = 1.4 =
 * Kontrola aktualizací z GitHubu (Plugin Update Checker v6) – ruční aktualizace z administrace WordPressu.
