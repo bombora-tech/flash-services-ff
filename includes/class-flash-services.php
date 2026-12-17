@@ -99,6 +99,16 @@ class Flash_Services
         $this->loader->add_action(Flash_Services_Sync_Scheduler::HOOK, $scheduler, 'run');
         $this->loader->add_action(Flash_Services_Sync_Scheduler::CONTINUE_HOOK, $scheduler, 'run_continue', 10, 2);
         $this->loader->add_action(Flash_Services_Sync_Scheduler::MANUAL_HOOK, $scheduler, 'run_manual');
+
+        // Re-opening a delivered / returned order (e.g. for a re-shipment) closes its current WMS number.
+        add_action(
+            'woocommerce_order_status_changed',
+            static function ( $order_id, $from, $to, $order = null ) {
+                Flash_Services_Order_Sync::mark_reopened_order($order_id, (string)$from, (string)$to, $order);
+            },
+            10,
+            4
+        );
     }
 
     /**
@@ -241,6 +251,7 @@ class Flash_Services
         $this->loader->add_action('admin_post_flash_services_check_updates', $update_panel, 'handle_check');
         $this->loader->add_action('admin_post_flash_services_sync_order', $plugin_admin, 'handle_sync_single_order');
         $this->loader->add_action('admin_post_flash_services_sync_all_now', $plugin_admin, 'handle_sync_all_now');
+        $this->loader->add_action('woocommerce_process_shop_order_meta', $plugin_admin, 'save_wms_number', 50, 1);
         $this->loader->add_action('woocommerce_admin_order_data_after_order_details', $plugin_admin, 'display_wms_box_in_order_admin', 20, 1);
         $this->loader->add_action('woocommerce_admin_field_flash_services_sync_now', $plugin_admin, 'render_sync_now_field', 10, 1);
     }
