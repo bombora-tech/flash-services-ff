@@ -22,8 +22,6 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     private $order_tracking;
     private $status_delivery_sync = [
         'dep'                    => 'wc-arrival-shipment',
-        'rdp'                    => 'wc-arrival-shipment',
-        'rfd'                    => 'wc-arrival-shipment',
         'pb'                     => 'wc-arrival-shipment',
         'can'                    => 'wc-arrival-shipment',
         'rpa'                    => 'wc-arrival-shipment',
