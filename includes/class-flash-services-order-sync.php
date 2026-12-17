@@ -14,7 +14,6 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
 {
     private const SNAPSHOT_TRANSIENT_PREFIX = 'flash_services_sync_';
     private const SNAPSHOT_LIFETIME = 3600;
-    private const SYNC_MAX_AGE_DAYS = 90;
 
     public const META_WMS_STATUS          = '_flash_wms_status';
     public const META_WMS_SHIPPING_STATUS = '_flash_wms_shipping_status';
@@ -26,34 +25,21 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
      */
     private $done_status_aliases = [ 'ok', 'done', 'hotovo' ];
 
-    /**
-     * @var string
-     */
-    public $first_status = 'wc-zabaleno';
     private $order_tracking;
-    private $status_delivery_sync = [
-        'dep'                    => 'wc-arrival-shipment',
-        'pb'                     => 'wc-arrival-shipment',
-        'can'                    => 'wc-arrival-shipment',
-        'rpa'                    => 'wc-arrival-shipment',
-        'att'                    => 'wc-arrival-shipment',
-        'arr'                    => 'wc-arrival-shipment',
-        'rpd'                    => 'wc-arrival-shipment',
-        'prepared_for_departure' => 'wc-arrival-shipment',
-        'pfd'                    => 'wc-arrival-shipment',
-        'in_transit'             => 'wc-arrival-shipment',
-        'on_the_way'             => 'wc-arrival-shipment',
-        'shipped'                => 'wc-arrival-shipment',
-        'rfp'                    => 'wc-to_pick',
-        'ready_for_pickup'       => 'wc-to_pick',
-        'to_pick'                => 'wc-to_pick',
-        'del'                    => 'wc-completed',
-        'delivered'              => 'wc-completed',
-        'completed'              => 'wc-completed',
-        'ret'                    => 'wc-refunded',
-        'returned'               => 'wc-refunded',
-        'refunded'               => 'wc-refunded',
+    /**
+     * WMS delivery statuses meaning the carrier has taken over the parcel → "Na cestě".
+     *
+     * "rpd" (Received packet data) is deliberately missing: the carrier only has the
+     * data, not the parcel. "can" (Cancelled) is missing as well.
+     */
+    private $carrier_statuses = [
+        'arr', 'pfd', 'dep', 'rfp', 'del', 'att', 'cus', 'pb', 'ret', 'rpa', 'rej',
+        'arrived', 'prepared_for_departure', 'departed', 'in_transit', 'on_the_way', 'shipped',
+        'ready_for_pickup', 'to_pick', 'delivered', 'returned',
     ];
+
+    private const STATUS_PACKED     = 'zabaleno';
+    private const STATUS_IN_TRANSIT = 'arrival-shipment';
 
     /**
      * Constructor
@@ -226,16 +212,15 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
 
         $args = [
             'limit'    => -1,
+            // Only orders that can still move forward: Zpracovává se → Zabaleno → Na cestě.
+            // Orders already "Na cestě" leave the queue, so every open order is checked in each run.
             'status'   => [
                 'wc-processing',
-                'wc-zabaleno',
-                'wc-arrival-shipment',
-                'wc-to_pick',
+                'wc-' . self::STATUS_PACKED,
             ],
-            'date_created' => '>' . ( time() - self::SYNC_MAX_AGE_DAYS * DAY_IN_SECONDS ),
-            'orderby'      => 'ID',
-            'order'        => 'DESC',
-            'return'       => 'ids',
+            'orderby'  => 'ID',
+            'order'    => 'ASC',
+            'return'   => 'ids',
         ];
 
         $order_ids = array_values(array_filter(array_map('absint', wc_get_orders($args))));
@@ -278,100 +263,54 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     }
 
     /**
-     * Updates a WooCommerce order without allowing status regressions.
+     * Moves the order forward only:
+     * WMS "Hotovo" → Zabaleno, carrier took over → Na cestě. Never backwards, nothing else.
      */
     private function update_wc_order_status ( WC_Order $order, array $data ): array
     {
-        $old_status     = $order->get_status();
-        $status         = $this->normalize_remote_status_key($data['status'] ?? '');
-        $shippingStatus = $this->normalize_remote_status_key($data['shipping_status'] ?? '');
+        $old_status      = $order->get_status();
+        $status          = $this->normalize_remote_status_key($data['status'] ?? '');
+        $shipping_status = $this->normalize_remote_status_key($data['shipping_status'] ?? '');
+        $result          = [
+            'new_status' => '',
+            'old_status' => $old_status,
+        ];
 
-        if ( '' === $shippingStatus && isset($this->status_delivery_sync[$status]) ) {
-            $shippingStatus = $status;
+        if ( !in_array($old_status, [ 'processing', self::STATUS_PACKED ], true) ) {
+            return $result;
         }
 
-        if ( '' !== $shippingStatus && !isset($this->status_delivery_sync[$shippingStatus]) ) {
+        $carrier_has_it = in_array($shipping_status, $this->carrier_statuses, true)
+                          || in_array($status, $this->carrier_statuses, true);
+
+        if ( $carrier_has_it ) {
+            $order->update_status(
+                self::STATUS_IN_TRANSIT,
+                sprintf('WMS: %s', '' !== $shipping_status ? $shipping_status : $status)
+            );
+            $result['new_status'] = self::STATUS_IN_TRANSIT;
+
+            return $result;
+        }
+
+        if ( '' !== $shipping_status && 'rpd' !== $shipping_status ) {
             $this->log(
                 'info',
                 'Unmapped WMS delivery status.',
                 [
                     'order_number'    => $this->prefix . $order->get_order_number(),
                     'status'          => $status,
-                    'shipping_status' => $shippingStatus,
+                    'shipping_status' => $shipping_status,
                 ]
             );
         }
 
-        $is_done = in_array($status, $this->done_status_aliases, true);
-
-        // "Done" in the WMS moves the order to "Zabaleno" unless a known delivery status says more.
-        if ( $is_done && !isset($this->status_delivery_sync[$shippingStatus]) ) {
-            if ( 'processing' !== $old_status ) {
-                return [
-                    'new_status' => '',
-                    'old_status' => $old_status,
-                ];
-            }
-
-            $order->update_status($this->first_status, 'Order status updated from API');
-
-            return [
-                'new_status' => $this->first_status,
-                'old_status' => $old_status,
-            ];
+        if ( 'processing' === $old_status && in_array($status, $this->done_status_aliases, true) ) {
+            $order->update_status(self::STATUS_PACKED, sprintf('WMS: %s', $status));
+            $result['new_status'] = self::STATUS_PACKED;
         }
 
-        if ( isset($this->status_delivery_sync[$shippingStatus]) ) {
-            $wc_status = $this->status_delivery_sync[$shippingStatus];
-
-            if ( !$this->can_transition_to_status($old_status, $wc_status) ) {
-                return [
-                    'new_status' => '',
-                    'old_status' => $old_status,
-                ];
-            }
-
-            $order->update_status($wc_status, sprintf('WMS: %s', $shippingStatus));
-
-            return [
-                'new_status' => $wc_status,
-                'old_status' => $old_status,
-            ];
-        }
-
-        return [
-            'new_status' => '',
-            'old_status' => $old_status,
-        ];
-    }
-
-    /**
-     * Checks whether a target status advances the fulfillment workflow.
-     */
-    private function can_transition_to_status ( string $old_status, string $new_status ): bool
-    {
-        $new_status = preg_replace('/^wc-/', '', $new_status);
-
-        if ( $old_status === $new_status ) {
-            return false;
-        }
-
-        if ( in_array($new_status, [ 'completed', 'refunded' ], true) ) {
-            return true;
-        }
-
-        $status_ranks = [
-            'processing'       => 0,
-            'zabaleno'         => 1,
-            'arrival-shipment' => 2,
-            'to_pick'          => 3,
-        ];
-
-        if ( !isset($status_ranks[$old_status], $status_ranks[$new_status]) ) {
-            return true;
-        }
-
-        return $status_ranks[$new_status] > $status_ranks[$old_status];
+        return $result;
     }
 
     /**

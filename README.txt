@@ -211,10 +211,10 @@ Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachov
 
 = 1.4.2 =
 * Automatická synchronizace stavů objednávek z WMS každých 15 minut (Action Scheduler), nezávisle na externím volání endpointu. Lze vypnout v `Flash Shipping > API`.
-* Synchronizace bere objednávky od nejnovějších a jen za posledních 90 dní.
-* Stav WMS „Hotovo“ (`ok`) přepne objednávku na „Zabaleno“ i v případě, že WMS pošle neznámý stav doručení; neznámé stavy se logují.
+* Kontrolují se všechny objednávky ve stavu Zpracovává se a Zabaleno (bez časového omezení). Objednávka „Na cestě“ z fronty vypadne, takže na každou otevřenou objednávku dojde řada v každém běhu.
+* Pravidla: WMS „Hotovo“ (`ok`) → Zabaleno; převzetí dopravcem (`arr`, `pfd`, `dep` a další stavy doručení) → Na cestě. Stav se mění jen dopředu; `rpd` (dopravce má jen data) a `can` stav nemění.
+* Synchronizace už nepřepíná na Dokončeno, K vyzvednutí ani Vráceno.
 * V detailu objednávky: poslední stav z WMS, čas synchronizace, chyba a tlačítko „Synchronizovat z WMS“.
-* Změny stavu podle doručení zapisují do poznámky kód z WMS.
 
 = 1.4.1 =
 * Testovací verze pro ověření aktualizace z GitHubu (bez změn kódu).

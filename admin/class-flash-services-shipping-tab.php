@@ -98,7 +98,7 @@ if ( class_exists('WC_Settings_Page') ) {
                     'id'      => 'flash_shipping_auto_sync',
                     'type'    => 'checkbox',
                     'default' => 'yes',
-                    'desc'    => __('Každých 15 minut načíst stavy objednávek z WMS (posledních 90 dní, od nejnovějších).', 'flash-services'),
+                    'desc'    => __('Každých 15 minut zkontrolovat ve WMS všechny objednávky ve stavu Zpracovává se a Zabaleno: Hotovo → Zabaleno, převzato dopravcem → Na cestě.', 'flash-services'),
                     'desc_tip' => $this->get_last_auto_sync_text(),
                 ],
                 [

@@ -53,6 +53,11 @@ class Flash_Services_Sync_Scheduler
             return;
         }
 
+        // A previous run is still being finished – let it complete first.
+        if ( function_exists('as_has_scheduled_action') && as_has_scheduled_action(self::CONTINUE_HOOK, null, self::GROUP) ) {
+            return;
+        }
+
         $this->run_pages('', 1);
     }
 
