@@ -77,6 +77,17 @@ class Flash_Services_Admin
             echo '<p style="margin:0 0 6px;color:#b32d2e">' . esc_html__( 'Synchronizace se nezdařila.', 'flash-services' ) . '</p>';
         }
 
+        $is_sent    = '' !== (string) $order->get_meta( Flash_Services_Order::META_SENT, true );
+        $send_error = (string) $order->get_meta( Flash_Services_Order::META_SEND_ERROR, true );
+
+        if ( $is_sent ) {
+            echo '<p style="margin:0 0 4px">' . esc_html__( 'Odesláno do WMS: ano', 'flash-services' ) . '</p>';
+        } elseif ( '' !== $send_error ) {
+            echo '<p style="margin:0 0 4px;color:#b32d2e"><strong>' . esc_html__( 'Neodesláno do WMS:', 'flash-services' ) . '</strong> ' . esc_html( $send_error ) . '</p>';
+        } else {
+            echo '<p style="margin:0 0 4px">' . esc_html__( 'Odesláno do WMS: ne', 'flash-services' ) . '</p>';
+        }
+
         if ( $synced_at ) {
             printf(
                 '<p style="margin:0">%s <code>%s</code><br>%s <code>%s</code><br>%s %s</p>',
@@ -280,7 +291,7 @@ class Flash_Services_Admin
                     style="width: 50%;"
                     id="<?php echo esc_attr( $field_id ); ?>"
                     name="<?php echo esc_attr( $field_id ); ?>[]"
-                    data-placeholder="<?php esc_attr_e( 'Vyhľadať produkt...', 'flash-services' ); ?>"
+                    data-placeholder="<?php esc_attr_e( 'Vyhledat produkt…', 'flash-services' ); ?>"
                     data-action="woocommerce_json_search_products"
                 >
                     <?php
@@ -341,7 +352,7 @@ class Flash_Services_Admin
 
                 <?php if ( !empty($suggestions) ) : ?>
                     <p class="description">
-                        <?php echo esc_html__( 'Známe alebo nájdené kľúče - kliknutím pridáte kľúč do poľa:', 'flash-services' ); ?>
+                        <?php echo esc_html__( 'Známé nebo nalezené klíče – kliknutím klíč přidáte do pole:', 'flash-services' ); ?>
                         <?php foreach ( $suggestions as $suggestion ) : ?>
                             <button
                                 type="button"
@@ -353,7 +364,7 @@ class Flash_Services_Admin
                     </p>
                 <?php else : ?>
                     <p class="description">
-                        <?php echo esc_html__( 'Zatiaľ sa nenašli žiadne uložené kľúče pre túto dopravu. Po prvej objednávke s výdajným miestom sa tu môžu zobraziť návrhy.', 'flash-services' ); ?>
+                        <?php echo esc_html__( 'Pro tuto dopravu zatím nebyly nalezeny žádné uložené klíče. Po první objednávce s výdejním místem se tu mohou zobrazit návrhy.', 'flash-services' ); ?>
                     </p>
                 <?php endif; ?>
 
@@ -390,7 +401,7 @@ class Flash_Services_Admin
                     multiple="multiple"
                     class="wc-enhanced-select"
                     style="min-width: 420px; max-width: 100%;"
-                    data-placeholder="<?php esc_attr_e( 'Vyberte dopravy...', 'flash-services' ); ?>"
+                    data-placeholder="<?php esc_attr_e( 'Vyberte dopravy…', 'flash-services' ); ?>"
                 >
                     <?php foreach ( $options as $option_value => $option_label ) : ?>
                         <option
@@ -407,7 +418,7 @@ class Flash_Services_Admin
                 <?php endif; ?>
 
                 <p class="description">
-                    <?php echo esc_html__( 'Len pre vybrané dopravy sa nižšie zobrazí nastavenie meta kľúčov a iba tie môžu posielať shipping_extern_id.', 'flash-services' ); ?>
+                    <?php echo esc_html__( 'Jen u vybraných doprav se níže zobrazí nastavení meta klíčů a jen ty mohou posílat shipping_extern_id.', 'flash-services' ); ?>
                 </p>
             </td>
         </tr>
@@ -434,9 +445,9 @@ class Flash_Services_Admin
 
         if ( $order_id > 0 ) {
             if ( ! current_user_can( 'manage_woocommerce' ) ) {
-                $preview_error = __( 'Nemáte oprávnenie zobraziť dáta objednávky.', 'flash-services' );
+                $preview_error = __( 'Nemáte oprávnění zobrazit data objednávky.', 'flash-services' );
             } elseif ( ! wp_verify_nonce( $nonce, 'flash_services_preview_order_payload' ) ) {
-                $preview_error = __( 'Neplatný bezpečnostný token. Skúste náhľad spustiť znova.', 'flash-services' );
+                $preview_error = __( 'Neplatný bezpečnostní token. Zkuste náhled spustit znovu.', 'flash-services' );
             } else {
                 $preview_data = $this->get_order_payload_preview( $order_id );
             }
@@ -463,7 +474,7 @@ class Flash_Services_Admin
                     data-preview-url="<?php echo esc_attr( $preview_url ); ?>"
                     onclick="(function(button){var input=document.getElementById('<?php echo esc_js( $field_id ); ?>');var id=input ? input.value : '';if(!id){return;}window.location.href=button.getAttribute('data-preview-url').replace('__ORDER_ID__', encodeURIComponent(id));})(this);"
                 >
-                    <?php echo esc_html__( 'Zobraziť dáta', 'flash-services' ); ?>
+                    <?php echo esc_html__( 'Zobrazit data', 'flash-services' ); ?>
                 </button>
 
                 <?php if ( '' !== $description ) : ?>
@@ -486,7 +497,7 @@ class Flash_Services_Admin
                             <?php
                             printf(
                                 /* translators: %d: WooCommerce order ID. */
-                                esc_html__( 'Payload pre objednávku #%d:', 'flash-services' ),
+                                esc_html__( 'Data pro objednávku #%d:', 'flash-services' ),
                                 $order_id
                             );
                             ?>
@@ -498,7 +509,7 @@ class Flash_Services_Admin
                     ><?php echo esc_textarea( false !== $preview_json ? $preview_json : '' ); ?></textarea>
 
                     <p>
-                        <strong><?php echo esc_html__( 'Diagnostika výdajného miesta:', 'flash-services' ); ?></strong>
+                        <strong><?php echo esc_html__( 'Diagnostika výdejního místa:', 'flash-services' ); ?></strong>
                     </p>
                     <textarea
                         readonly="readonly"
@@ -567,7 +578,7 @@ class Flash_Services_Admin
 
             add_action( 'admin_notices', static function () {
                 echo '<div class="notice notice-success is-dismissible"><p>' .
-                     esc_html__( 'Dopravy boli úspešne synchronizované.', 'flash-services' ) .
+                     esc_html__( 'Dopravy byly úspěšně synchronizovány.', 'flash-services' ) .
                      '</p></div>';
             } );
         }
@@ -587,7 +598,7 @@ class Flash_Services_Admin
                 'flash_services_shipping_sync_failed',
                 sprintf(
                     /* translators: %s: WMS API error message. */
-                    __('Dopravy sa nepodarilo synchronizovať. Pôvodné mapovanie zostalo zachované. %s', 'flash-services'),
+                    __('Dopravy se nepodařilo synchronizovat. Původní mapování zůstalo zachované. %s', 'flash-services'),
                     $flash_api->get_error_status()
                 )
             );

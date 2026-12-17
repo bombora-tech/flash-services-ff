@@ -12,6 +12,19 @@
 
 class Flash_Services_Order extends Flash_Services_Connector
 {
+    public const SEND_HOOK        = 'flash_services_send_order';
+    public const GROUP            = 'flash-services';
+    public const META_SENT        = 'order_wms_success';
+    public const META_SEND_ERROR  = '_flash_wms_send_error';
+    public const BULK_ACTION      = 'flash_services_send_wms';
+    private const NOTICE_TRANSIENT = 'flash_services_order_results_';
+
+    /**
+     * Minutes to wait before attempt 2, 3, … when the WMS is offline (restart, outage).
+     * 6 attempts in total over roughly 4.5 hours.
+     */
+    private const RETRY_DELAYS = [ 2, 10, 30, 60, 180 ];
+
     private $bundle_items;
     private $pickup_external_id_resolver;
 
@@ -26,43 +39,95 @@ class Flash_Services_Order extends Flash_Services_Connector
             return;
         }
 
-        add_action('woocommerce_order_status_processing', [
-                $this,
-                'send_data_api_on_order_status_change'
-        ], 10, 1);
+        add_action('woocommerce_order_status_processing', [ $this, 'queue_order' ], 10, 1);
+        add_action(self::SEND_HOOK, [ $this, 'process_queued_order' ], 10, 2);
 
-        add_action(
-                'woocommerce_order_list_table_restrict_manage_orders',
-                [
-                        $this,
-                        'admin_order_list_top_bar_button'
-                ],
-                20,
-                1,
-        );
+        // Orders list (HPOS and legacy): Bulk actions > "Odeslat do WMS".
+        add_filter('bulk_actions-woocommerce_page_wc-orders', [ $this, 'register_bulk_action' ]);
+        add_filter('bulk_actions-edit-shop_order', [ $this, 'register_bulk_action' ]);
+        add_filter('handle_bulk_actions-woocommerce_page_wc-orders', [ $this, 'handle_bulk_action' ], 10, 3);
+        add_filter('handle_bulk_actions-edit-shop_order', [ $this, 'handle_bulk_action' ], 10, 3);
+        add_action('admin_notices', [ $this, 'render_bulk_results_notice' ]);
     }
 
     /**
-     * This function calls another function to send data via an API when an order's status changes.
-     *
-     * @param order_id The order ID is a unique identifier assigned to an order in an e-commerce system.
-     * It is used to track and manage orders, and is typically generated automatically by the system
-     * when an order is placed. In this code snippet, the order ID is passed as a parameter to the
-     * `send_data_api_on
+     * The order reached "Zpracovává se": send it in the background so the customer is not kept
+     * waiting (e.g. on return from the payment gateway) and a WMS outage can be retried.
      */
-    public function send_data_api_on_order_status_change ( $order_id ): void
+    public function queue_order ( $order_id ): void
     {
-        $this->send_data_api($order_id);
+        $order = wc_get_order($order_id);
+
+        if ( !$order || '' !== (string)$order->get_meta(self::META_SENT, true) ) {
+            return;
+        }
+
+        if ( !function_exists('as_enqueue_async_action') ) {
+            $this->process_queued_order($order_id, 1);
+
+            return;
+        }
+
+        // Do not queue the same order twice (e.g. status set to processing repeatedly).
+        if ( function_exists('as_has_scheduled_action') && as_has_scheduled_action(self::SEND_HOOK, [ (int)$order_id, 1 ], self::GROUP) ) {
+            return;
+        }
+
+        as_enqueue_async_action(self::SEND_HOOK, [ (int)$order_id, 1 ], self::GROUP);
     }
 
     /**
-     * The function sends order data to an API and updates the order's metadata if the API response is
-     * successful.
+     * Background job: sends the order, retries when the WMS is unreachable, notifies on final failure.
+     */
+    public function process_queued_order ( $order_id, $attempt = 1 ): void
+    {
+        $attempt = max(1, (int)$attempt);
+        $order   = wc_get_order($order_id);
+
+        if ( !$order || '' !== (string)$order->get_meta(self::META_SENT, true) ) {
+            return;
+        }
+
+        // Cancelled / refunded in the meantime: do not send.
+        if ( in_array($order->get_status(), [ 'cancelled', 'refunded', 'failed', 'pending', 'checkout-draft' ], true) ) {
+            return;
+        }
+
+        $result = $this->send_data_api($order_id);
+
+        if ( 'Success' === ( $result['result'] ?? '' ) ) {
+            return;
+        }
+
+        $message      = (string)( $result['message'] ?? '' );
+        $max_attempts = count(self::RETRY_DELAYS) + 1;
+
+        if ( !empty($result['temporary']) && $attempt < $max_attempts && function_exists('as_schedule_single_action') ) {
+            $delay   = self::RETRY_DELAYS[$attempt - 1] * MINUTE_IN_SECONDS;
+            $next_at = time() + $delay;
+
+            as_schedule_single_action($next_at, self::SEND_HOOK, [ (int)$order_id, $attempt + 1 ], self::GROUP);
+
+            $order->update_meta_data(self::META_SEND_ERROR, $message);
+            $order->save_meta_data();
+            $order->add_order_note(sprintf(
+                'WMS: odeslání se nezdařilo (pokus %1$d/%2$d): %3$s. Další pokus v %4$s.',
+                $attempt,
+                $max_attempts,
+                rtrim($message, '. '),
+                wp_date('H:i', $next_at)
+            ));
+
+            return;
+        }
+
+        $this->notify_send_failure($order, $message, $attempt);
+    }
+
+    /**
+     * Sends the order to the WMS now (used by the background job and by the bulk action).
      *
-     * @param order_id The order ID is a unique identifier for a specific order in an e-commerce
-     * system. It is used to retrieve and manipulate information related to that order, such as
-     * customer details, product information, and shipping information. In this code snippet, the order
-     * ID is used to check if the order has already been
+     * @return array{result:string, message:string, temporary?:bool}
      */
     public function send_data_api ( $order_id )
     {
@@ -75,12 +140,10 @@ class Flash_Services_Order extends Flash_Services_Connector
             ];
         }
 
-        $is_order_sent = $order->get_meta('order_wms_success', true);
-
-        if ( '' !== $is_order_sent ) {
+        if ( '' !== (string)$order->get_meta(self::META_SENT, true) ) {
             return [
                     'result'  => 'Success',
-                    'message' => __('Objednávka už bola odoslaná do WMS.', 'flash-services'),
+                    'message' => __('Objednávka už byla odeslána do WMS.', 'flash-services'),
             ];
         }
 
@@ -88,8 +151,9 @@ class Flash_Services_Order extends Flash_Services_Connector
 
         if ( get_transient($lock_key) ) {
             return [
-                    'result'  => 'Error',
-                    'message' => __('Odoslanie tejto objednávky už prebieha.', 'flash-services'),
+                    'result'    => 'Error',
+                    'message'   => __('Odesílání této objednávky už probíhá.', 'flash-services'),
+                    'temporary' => true,
             ];
         }
 
@@ -102,22 +166,105 @@ class Flash_Services_Order extends Flash_Services_Connector
                 return $parms;
             }
 
+            $number   = (string)$parms['number'];
             $response = $this->get_response('sales_order/', $parms);
 
-            if ( is_array($response) && ( $response['result'] ?? '' ) === 'Success' ) {
-                $order->update_meta_data('order_wms_success', true);
-                $order->save_meta_data();
+            $status_code = $this->get_last_status_code();
+            $is_2xx      = $status_code >= 200 && $status_code < 300;
+
+            if ( $is_2xx && 'Error' !== ( is_array($response) ? ( $response['result'] ?? '' ) : '' ) ) {
+                $this->mark_sent($order, sprintf('WMS: objednávka odeslána (výdejka %s).', $number));
+
+                return [
+                        'result'  => 'Success',
+                        'message' => sprintf(__('Odesláno do WMS (výdejka %s).', 'flash-services'), $number),
+                ];
             }
 
-            return is_array($response)
-                    ? $response
-                    : [
-                            'result'  => 'Error',
-                            'message' => $this->get_error_status(),
-                    ];
+            // Keep the POST result: the existence checks below make their own requests.
+            $post_message   = $this->get_error_status();
+            $post_temporary = !is_array($response) && $this->is_last_error_temporary();
+
+            // Duplicate: the sales order is already in the WMS (e.g. sent before a timeout).
+            if ( 409 === $status_code && $this->remote_order_exists($number) ) {
+                $this->mark_sent($order, sprintf('WMS: výdejka %s už ve WMS existuje, objednávka označena jako odeslaná.', $number));
+
+                return [
+                        'result'  => 'Success',
+                        'message' => sprintf(__('Výdejka %s už ve WMS existuje.', 'flash-services'), $number),
+                ];
+            }
+
+            // A timeout may still have created the order in the WMS – check before retrying.
+            if ( 0 === $status_code && $this->remote_order_exists($number) ) {
+                $this->mark_sent($order, sprintf('WMS: výdejka %s ve WMS je (odpověď nedorazila včas).', $number));
+
+                return [
+                        'result'  => 'Success',
+                        'message' => sprintf(__('Výdejka %s ve WMS je.', 'flash-services'), $number),
+                ];
+            }
+
+            $message = $post_message;
+
+            if ( is_array($response) && !empty($response['msg']) ) {
+                $message = sanitize_text_field((string)$response['msg']);
+            }
+
+            return [
+                    'result'    => 'Error',
+                    'message'   => '' !== $message ? $message : __('Neznámá chyba WMS.', 'flash-services'),
+                    'temporary' => $post_temporary,
+            ];
         } finally {
             delete_transient($lock_key);
         }
+    }
+
+    private function mark_sent ( WC_Order $order, string $note ): void
+    {
+        $order->update_meta_data(self::META_SENT, true);
+        $order->delete_meta_data(self::META_SEND_ERROR);
+        $order->save_meta_data();
+        $order->add_order_note($note);
+    }
+
+    private function remote_order_exists ( string $number ): bool
+    {
+        $response = $this->get_response_get('sales_order/' . rawurlencode($number) . '/');
+
+        return is_array($response) && !empty($response) && 'Error' !== ( $response['result'] ?? '' );
+    }
+
+    /**
+     * Final failure: order note + e-mail so nobody has to watch the logs.
+     */
+    private function notify_send_failure ( WC_Order $order, string $message, int $attempt ): void
+    {
+        $order->update_meta_data(self::META_SEND_ERROR, $message);
+        $order->save_meta_data();
+        $order->add_order_note(sprintf(
+            'WMS: objednávka NEBYLA odeslána do WMS (%1$s). Po opravě ji odešlete ručně: Objednávky → Hromadné akce → Odeslat do WMS.',
+            $message
+        ));
+
+        $to = trim((string)get_option('flash_shipping_alert_email', ''));
+        $to = is_email($to) ? $to : get_option('admin_email');
+
+        if ( !$to ) {
+            return;
+        }
+
+        $subject = sprintf('[%1$s] Objednávka %2$s nebyla odeslána do WMS', wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES), $order->get_order_number());
+        $body    = sprintf(
+            "Objednávku %1\$s se nepodařilo odeslat do Flash WMS.\n\nDůvod: %2\$s\nPočet pokusů: %3\$d\n\nDetail objednávky: %4\$s\n\nPo opravě ji odešlete ručně: Objednávky → označit → Hromadné akce → Odeslat do WMS.",
+            $order->get_order_number(),
+            $message,
+            $attempt,
+            $order->get_edit_order_url()
+        );
+
+        wp_mail($to, $subject, $body);
     }
 
     /**
@@ -418,104 +565,97 @@ class Flash_Services_Order extends Flash_Services_Connector
         return $price;
     }
 
-    /**
-     * This is a PHP function that adds a "Send WMS" button to the top bar of the admin order list page
-     * in WooCommerce.
-     *
-     * @param which The  parameter is a string that indicates the location of the top bar button.
-     * It can have two possible values: "top" or "bottom". This parameter is not used in the given
-     * function.
-     */
-    public function admin_order_list_top_bar_button ( $which ): void
+    public function register_bulk_action ( $actions ): array
     {
+        $actions = is_array($actions) ? $actions : [];
+        $actions[self::BULK_ACTION] = __('Odeslat do WMS', 'flash-services');
 
-        ?>
-        <div class="alignleft actions custom">
-            <button type="submit" name="send_data_wms" style="height:32px;" class="button" value="yes">
-                <?php
-                echo esc_html__( 'Send WMS', 'woocommerce' ); ?></button>
-            <?php wp_nonce_field( 'flash_services_send_orders', 'flash_services_orders_nonce' ); ?>
-            <input type="hidden" name="flash_services_orders_action_id" value="<?php echo esc_attr(wp_generate_uuid4()); ?>">
-        </div>
-        <?php
-
-        $send_data_wms = isset( $_GET['send_data_wms'] ) ? sanitize_text_field( wp_unslash( $_GET['send_data_wms'] ) ) : '';
-        $request_nonce = isset( $_GET['flash_services_orders_nonce'] ) ? sanitize_text_field( wp_unslash( $_GET['flash_services_orders_nonce'] ) ) : '';
-        $action_id     = isset( $_GET['flash_services_orders_action_id'] ) ? sanitize_key( wp_unslash( $_GET['flash_services_orders_action_id'] ) ) : '';
-
-        if (
-            'yes' === $send_data_wms
-            && '' !== $action_id
-            && current_user_can( 'manage_woocommerce' )
-            && wp_verify_nonce( $request_nonce, 'flash_services_send_orders' )
-        ) {
-            $replay_key = 'flash_services_order_send_' . md5(get_current_user_id() . ':' . $action_id);
-
-            if ( get_transient($replay_key) ) {
-                return;
-            }
-
-            set_transient($replay_key, 1, HOUR_IN_SECONDS);
-
-            $ids = isset( $_GET['id'] ) ? wp_unslash( $_GET['id'] ) : [];
-            $this->admin_orders_send_data_to_wms( $ids );
-        }
+        return $actions;
     }
 
     /**
-     * This function sends data to an API for selected shop orders in the WordPress admin panel.
+     * Bulk action "Odeslat do WMS": sends orders that are not in the WMS yet.
+     * Orders already marked as sent are checked in the WMS first and sent again only if missing there.
      */
-    public function admin_orders_send_data_to_wms ( $ids ): void
+    public function handle_bulk_action ( $redirect_to, $action, $ids )
     {
-        if ( ! current_user_can( 'manage_woocommerce' ) ) {
-            return;
+        if ( self::BULK_ACTION !== $action || !current_user_can('manage_woocommerce') ) {
+            return $redirect_to;
         }
 
-        if ( ! is_array( $ids ) ) {
-            $ids = [ $ids ];
-        }
+        $results = [];
 
-        $ids = array_filter( array_map( 'absint', $ids ) );
+        foreach ( array_filter(array_map('absint', (array)$ids)) as $order_id ) {
+            $order = wc_get_order($order_id);
 
-        if ( ! empty( $ids ) ) {
-            $messages = [];
+            if ( !$order ) {
+                continue;
+            }
 
-            foreach ( $ids as $post_id ) {
-                $order = wc_get_order($post_id);
+            if ( '' !== (string)$order->get_meta(self::META_SENT, true) ) {
+                $number = $this->prefix . $order->get_order_number();
 
-                if ( !$order ) {
+                if ( $this->remote_order_exists($number) ) {
+                    $results[] = [ 'number' => $order->get_order_number(), 'ok' => true, 'message' => __('už ve WMS je.', 'flash-services') ];
                     continue;
                 }
 
-                $order->delete_meta_data('order_wms_success');
-                $order->save_meta_data();
-
-                $response = $this->send_data_api($post_id);
-
-                if ( isset($response['result']) && $response['result'] === 'Success' ) {
-                    $messages[] = esc_html( 'Akce byla úspěšně provedena pro objednávku s ID: ' . $post_id );
-                } else {
-                    $error_response = wp_json_encode(
-                        $response,
-                        JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE
-                    );
-
-                    $messages[] = esc_html( 'Nastala chyba při provádění akce pro objednávku s ID: ' . $post_id )
-                            . '<br><pre>' . esc_html( false === $error_response ? '' : $error_response ) . '</pre>';
+                if ( 404 !== $this->get_last_status_code() ) {
+                    $results[] = [ 'number' => $order->get_order_number(), 'ok' => false, 'message' => $this->get_error_status() ];
+                    continue;
                 }
+
+                // Marked as sent but missing in the WMS: send again.
+                $order->delete_meta_data(self::META_SENT);
+                $order->save_meta_data();
             }
 
-            if ( $messages ) {
-                $allowed_tags = [
-                    'br'  => [],
-                    'pre' => [],
-                ];
+            $response  = $this->send_data_api($order_id);
+            $results[] = [
+                'number'  => $order->get_order_number(),
+                'ok'      => 'Success' === ( $response['result'] ?? '' ),
+                'message' => (string)( $response['message'] ?? '' ),
+            ];
 
-                echo '<div class="notice notice-success is-dismissible"><p>'
-                        . wp_kses( implode('<br>', $messages), $allowed_tags )
-                        . '</p></div>';
+            if ( 'Success' !== ( $response['result'] ?? '' ) ) {
+                $order->update_meta_data(self::META_SEND_ERROR, (string)( $response['message'] ?? '' ));
+                $order->save_meta_data();
             }
         }
+
+        set_transient(self::NOTICE_TRANSIENT . get_current_user_id(), $results, 10 * MINUTE_IN_SECONDS);
+
+        return add_query_arg('flash_wms_orders', count($results), $redirect_to);
+    }
+
+    public function render_bulk_results_notice (): void
+    {
+        if ( !isset($_GET['flash_wms_orders']) ) {
+            return;
+        }
+
+        $results = get_transient(self::NOTICE_TRANSIENT . get_current_user_id());
+        delete_transient(self::NOTICE_TRANSIENT . get_current_user_id());
+
+        if ( !is_array($results) || empty($results) ) {
+            return;
+        }
+
+        $all_ok = !in_array(false, array_column($results, 'ok'), true);
+
+        echo '<div class="notice ' . ( $all_ok ? 'notice-success' : 'notice-warning' ) . ' is-dismissible"><p><strong>'
+             . esc_html__('Odeslání objednávek do WMS', 'flash-services') . '</strong></p><ul style="list-style:disc;margin-left:20px">';
+
+        foreach ( $results as $result ) {
+            printf(
+                '<li><span style="color:%1$s">#%2$s</span> – %3$s</li>',
+                $result['ok'] ? '#00a32a' : '#b32d2e',
+                esc_html($result['number']),
+                esc_html($result['message'])
+            );
+        }
+
+        echo '</ul></div>';
     }
 
 }

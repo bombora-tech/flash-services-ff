@@ -45,53 +45,61 @@ if ( class_exists('WC_Settings_Page') ) {
         {
             return [
                 [
-                    'name' => __('Nastavenia API', 'flash-services'),
+                    'name' => __('Nastavení API', 'flash-services'),
                     'type' => 'title',
                     'id'   => 'flash_shipping_api_title',
                 ],
                 [
-                    'name'    => __('Dev Mód', 'flash-services'),
+                    'name'    => __('Dev režim', 'flash-services'),
                     'id'      => 'flash_shipping_dev_mode',
                     'type'    => 'checkbox',
-                    'desc'    => __('Povoliť dev mód pre testovanie služieb Flash.', 'flash-services'),
+                    'desc'    => __('Zapnout dev režim (demo API Stockisimo) pro testování.', 'flash-services'),
                     'default' => 'no',
                 ],
                 [
                     'name'     => __('API Token', 'flash-services'),
                     'id'       => 'flash_shipping_api_token',
                     'type'     => 'password',
-                    'desc'     => __('Token pre API prístup k službám Flash.', 'flash-services'),
+                    'desc'     => __('Token pro přístup k API Flash WMS.', 'flash-services'),
                     'autoload' => false,
                 ],
                 [
                     'name'     => __('API Sekret', 'flash-services'),
                     'id'       => 'flash_shipping_api_secret',
                     'type'     => 'password',
-                    'desc'     => __('Sekret pre API prístup k službám Flash.', 'flash-services'),
+                    'desc'     => __('Secret pro přístup k API Flash WMS.', 'flash-services'),
                     'autoload' => false,
                 ],
                 [
                     'name'     => __('Sync Secret', 'flash-services'),
                     'id'       => 'flash_shipping_sync_secret',
                     'type'     => 'password',
-                    'desc'     => __('Samostatný secret pre externú synchronizáciu. Posielajte ho v hlavičke X-Flash-Sync-Secret.', 'flash-services'),
+                    'desc'     => __('Samostatný secret pro externí synchronizaci. Posílejte ho v hlavičce X-Flash-Sync-Secret.', 'flash-services'),
                     'autoload' => false,
                 ],
                 [
-                    'name'     => __('Povoliť prihlásenie v URL', 'flash-services'),
+                    'name'     => __('Povolit přihlášení v URL', 'flash-services'),
                     'id'       => 'flash_shipping_allow_sync_query_auth',
                     'type'     => 'checkbox',
-                    'desc'     => __('Legacy režim. Po úprave externého volania na HTTP hlavičky ho vypnite.', 'flash-services'),
+                    'desc'     => __('Starý režim. Po přechodu externího volání na HTTP hlavičky ho vypněte.', 'flash-services'),
                     'default'  => 'yes',
                     'autoload' => false,
                 ],
                 [
-                    'name'     => __('Povoliť WMS údaje pre sync', 'flash-services'),
+                    'name'     => __('Povolit údaje WMS pro synchronizaci', 'flash-services'),
                     'id'       => 'flash_shipping_allow_legacy_sync_auth',
                     'type'     => 'checkbox',
-                    'desc'     => __('Legacy režim. Po nastavení Sync Secretu ho vypnite.', 'flash-services'),
+                    'desc'     => __('Starý režim. Po nastavení Sync Secretu ho vypněte.', 'flash-services'),
                     'default'  => 'yes',
                     'autoload' => false,
+                ],
+                [
+                    'name'        => __('E-mail pro upozornění', 'flash-services'),
+                    'id'          => 'flash_shipping_alert_email',
+                    'type'        => 'email',
+                    'default'     => '',
+                    'placeholder' => get_option('admin_email'),
+                    'desc'        => __('Sem přijde upozornění, když se objednávku nepodaří odeslat do WMS ani po opakovaných pokusech. Prázdné = e-mail administrátora.', 'flash-services'),
                 ],
                 [
                     'name'    => __('Automatická synchronizace stavů', 'flash-services'),
@@ -125,11 +133,11 @@ if ( class_exists('WC_Settings_Page') ) {
                     'desc'    => __('Nastaví se, když zásilku příjemce odmítl nebo se vrací odesílateli (rej, pb, ret, rpa).', 'flash-services'),
                 ],
                 [
-                    'name' => __('Test dát objednávky', 'flash-services'),
+                    'name' => __('Test dat objednávky', 'flash-services'),
                     'id'   => 'flash_shipping_order_payload_preview',
                     'type' => 'flash_services_order_payload_preview',
                     'desc' => __(
-                        'Zadajte ID objednávky a zobrazí sa JSON payload, ktorý by plugin poslal do WMS. Nič sa neodošle.',
+                        'Zadejte ID objednávky a zobrazí se JSON, který by plugin poslal do WMS. Nic se neodešle.',
                         'flash-services'
                     ),
                 ],
@@ -181,7 +189,7 @@ if ( class_exists('WC_Settings_Page') ) {
         {
             return [
                 [
-                    'name' => __('Nastavenia objednávok', 'flash-services'),
+                    'name' => __('Nastavení objednávek', 'flash-services'),
                     'type' => 'title',
                     'id'   => 'flash_shipping_order_title',
                 ],
@@ -189,14 +197,14 @@ if ( class_exists('WC_Settings_Page') ) {
                     'name' => __('Prefix objednávky', 'flash-services'),
                     'id'   => 'flash_shipping_order_prefix',
                     'type' => 'text',
-                    'desc' => __('Prefix objednávky, ktorý sa použije pri vytváraní objednávok.', 'flash-services'),
+                    'desc' => __('Prefix, který se přidá před číslo objednávky odesílané do WMS.', 'flash-services'),
                 ],
                 [
-                    'name'     => __('Bundle produkty posielať ako hlavný produkt', 'flash-services'),
+                    'name'     => __('Balíčky posílat jako jeden produkt', 'flash-services'),
                     'id'       => 'flash_shipping_bundle_parent_product_ids',
                     'type'     => 'flash_services_product_search',
                     'desc'     => __(
-                        'Vyberte bundle produkty, ktoré sa majú do WMS posielať ako jeden produkt. Ak bundle nie je v zozname, odošlú sa jeho položky ako doteraz.',
+                        'Vyberte balíčky, které se mají do WMS posílat jako jeden produkt. Balíček, který v seznamu není, se odešle jako jednotlivé položky.',
                         'flash-services'
                     ),
                     'autoload' => false,
@@ -215,17 +223,17 @@ if ( class_exists('WC_Settings_Page') ) {
             $external_shipping_method_ids = $this->getExternalShippingMethodIds();
             $settings                     = [
                 [
-                    'name' => __('Synchronizácia dopráv', 'flash-services'),
+                    'name' => __('Synchronizace doprav', 'flash-services'),
                     'type' => 'title',
                     'id'   => 'flash_shipping_sync_link',
-                    'desc' => '<a href="' . esc_url( wp_nonce_url( admin_url('admin.php?page=wc-settings&tab=flash_shipping&section=shipping&do_sync=1'), 'flash_services_sync_shipping_methods' ) ) . '" class="button button-primary" style="margin-bottom: 20px;">' . esc_html__('Synchronizovať dopravy', 'flash-services') . '</a>',
+                    'desc' => '<a href="' . esc_url( wp_nonce_url( admin_url('admin.php?page=wc-settings&tab=flash_shipping&section=shipping&do_sync=1'), 'flash_services_sync_shipping_methods' ) ) . '" class="button button-primary" style="margin-bottom: 20px;">' . esc_html__('Synchronizovat dopravy', 'flash-services') . '</a>',
                 ],
                 [
-                    'name'     => __('Dopravy s výdajným miestom', 'flash-services'),
+                    'name'     => __('Dopravy s výdejním místem', 'flash-services'),
                     'id'       => 'flash_shipping_external_id_shipping_methods',
                     'type'     => 'flash_services_shipping_method_multiselect',
                     'desc'     => __(
-                        'Vyberte iba tie WooCommerce dopravy, pri ktorých sa má hľadať a posielať ID výdajného miesta ako shipping_extern_id.',
+                        'Vyberte jen ty dopravy WooCommerce, u kterých se má hledat a posílat ID výdejního místa jako shipping_extern_id.',
                         'flash-services'
                     ),
                     'options'  => $this->getExternalShippingMethodOptions($zones),
@@ -244,7 +252,7 @@ if ( class_exists('WC_Settings_Page') ) {
                 $settings[] = [
                     'name' => sprintf(
                         /* translators: %s: WooCommerce shipping zone name. */
-                        __('Nastavenia pre zónu: %s', 'flash-services'),
+                        __('Nastavení pro zónu: %s', 'flash-services'),
                         $zone_name
                     ),
                     'type' => 'title',
@@ -273,13 +281,13 @@ if ( class_exists('WC_Settings_Page') ) {
                         $settings[] = [
                             'name'              => sprintf(
                                 /* translators: %s: WooCommerce shipping method title. */
-                                __('%s - ID výdajného miesta', 'flash-services'),
+                                __('%s – ID výdejního místa', 'flash-services'),
                                 $method_title
                             ),
                             'id'                => $external_id_keys_setting_key,
                             'type'              => 'flash_services_meta_key_input',
                             'desc'              => __(
-                                'Voliteľné. Meta kľúče alebo podporované zdroje oddeľte čiarkou, bodkočiarkou alebo medzerou. Pre hodnotu vo vnútri poľa použite bodku, napríklad _ppl_data.code. Hodnota packetery_order načíta point_id z tabuľky packetery_order.',
+                                'Volitelné. Meta klíče nebo podporované zdroje oddělte čárkou, středníkem nebo mezerou. Pro hodnotu uvnitř pole použijte tečku, například _ppl_data.code. Hodnota packetery_order načte point_id z tabulky packetery_order.',
                                 'flash-services'
                             ),
                             'suggestions'       => $this->getPickupMetaKeySuggestions($method),

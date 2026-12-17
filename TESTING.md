@@ -1,73 +1,42 @@
-# Flash Services API - manualny testovaci checklist
+# Flash Services API – ruční testovací checklist
 
-Tento checklist je urceny na rychle overenie po upravach pluginu. Najlepsie je testovat na staging webe s Dev modom.
+Ověření po úpravách pluginu. Nejlépe na stagingu se zapnutým Dev režimem (demo API Stockisimo).
 
-## Zakladna priprava
+## Příprava
 
-- [ ] WooCommerce je aktivny.
-- [ ] Plugin Flash Services API je aktivny.
-- [ ] V nastaveniach je vyplneny API Token a API Secret.
-- [ ] Dev mod je nastaveny podla prostredia.
-- [ ] V `WooCommerce > Nastavenia > Flash Shipping` prebehla synchronizacia doprav.
-- [ ] Kazda testovana WooCommerce doprava ma vybrany WMS dopravny typ.
+- [ ] WooCommerce je aktivní, plugin Flash Services API je aktivní.
+- [ ] V `Flash WMS > Nastavení` je vyplněný API Token a API Secret, Dev režim odpovídá prostředí.
+- [ ] V sekci Dopravy proběhla synchronizace doprav a každá testovaná doprava má vybraný typ dopravy WMS.
 
-## Odoslanie beznej objednavky
+## Odeslání objednávky
 
-- [ ] Vytvor objednavku s jednoduchym produktom.
-- [ ] Nastav objednavke stav `processing`.
-- [ ] Over, ze sa objednavka odoslala do WMS.
-- [ ] Over, ze objednavka dostala meta `order_wms_success`.
-- [ ] Pri rucnom znovuodoslani z administracie sa meta zmaze a objednavka sa odosle znova.
+- [ ] Nová objednávka s jednoduchým produktem → stav Zpracovává se.
+- [ ] V `WooCommerce > Stav > Naplánované akce` je akce `flash_services_send_order` (proběhne do minuty).
+- [ ] V poznámkách objednávky je „WMS: objednávka odeslána (výdejka …)“, rámeček Flash WMS ukazuje „Odesláno do WMS: ano“.
+- [ ] Výpadek WMS (např. špatná adresa API / vypnutý demo server): poznámka „odeslání se nezdařilo (pokus 1/6) … Další pokus v …“ a naplánovaný další pokus.
+- [ ] Chyba v datech (doprava bez mapování): poznámka „objednávka NEBYLA odeslána“, e-mail na adresu z nastavení, žádné další pokusy.
+- [ ] Objednávky → označit → Hromadné akce → Odeslat do WMS: nad seznamem výsledek pro každou objednávku; u už odeslané „už ve WMS je“.
 
-## PPL Parcelshop / vydajne miesto
+## Výdejní místo (PPL Parcelshop, Packeta)
 
-- [ ] Vytvor objednavku s PPL Parcelshop dopravou.
-- [ ] Over, kde PPL plugin uklada parcelshop ID.
-- [ ] Ak treba, dopln meta kluc do pola pri danej doprave v nastaveniach.
-- [ ] Odošli objednavku do WMS.
-- [ ] Over, ze payload obsahuje `shipping_extern_id`.
-- [ ] Over, ze hodnota vo WMS zodpoveda zvolenemu Parcelshop ID.
+- [ ] Objednávka s výdejním místem → odeslaná data obsahují `shipping_extern_id` se správným ID (kontrola přes „Test dat objednávky“ v nastavení API).
 
-## Packeta / Zasilkovna
+## Balíčky
 
-- [ ] Vytvor objednavku s vydajnym miestom Packeta/Zasilkovna.
-- [ ] Odošli objednavku do WMS.
-- [ ] Over, ze sa `shipping_extern_id` nacital z meta dat alebo z tabulky `packetery_order`.
-
-## Bundle produkty
-
-- [ ] V nastaveniach nechaj testovany bundle mimo zoznamu.
-- [ ] Vytvor objednavku s bundle produktom.
-- [ ] Over, ze sa do WMS odoslali iba polozky bundle produktu.
-- [ ] Pridaj bundle produkt do nastavenia `Bundle produkty posielat ako hlavny produkt`.
-- [ ] Vytvor novu objednavku s tymto bundle produktom.
-- [ ] Over, ze sa do WMS odoslal iba bundle produkt a nie jeho polozky.
-
-## WPML preklady
-
-- [ ] Vyber CZ/default bundle produkt v nastaveni.
-- [ ] Vytvor objednavku s EN alebo RU prekladom toho isteho bundle produktu.
-- [ ] Over, ze sa pouzilo SKU default/CZ produktu.
-- [ ] Over, ze sa spravanie bundle exportu aplikovalo aj na preklad.
+- [ ] Balíček mimo seznam „Balíčky posílat jako jeden produkt“ → do WMS jdou jen jeho položky.
+- [ ] Balíček v seznamu → do WMS jde jen balíček; funguje i pro překlad (EN/RU) – použije se SKU hlavního jazyka.
 
 ## Produkty
 
-- [ ] Vyber jeden alebo viac produktov v zozname produktov.
-- [ ] Klikni `Send WMS`.
-- [ ] Over uspech alebo chybovu hlasku v administracii.
-- [ ] Over, ze sa do WMS posiela iba produkt z default jazyka.
+- [ ] Produkty → označit produkt s vyplněným EAN → Hromadné akce → Odeslat do WMS → „založeno ve WMS“ + „EAN … přidán“.
+- [ ] Opakované odeslání stejného produktu → „ve WMS už existuje“ (ne chyba).
+- [ ] Produkt bez SKU → srozumitelná chyba; variabilní produkt → výsledek pro každou variantu.
 
-## REST sync endpoint
+## Synchronizace stavů
 
-- [ ] Zavolaj `/wp-json/flash-sync/v1/orders/?limit=2&page=1` ako admin s pravom `manage_woocommerce`.
-- [ ] Zavolaj endpoint externe cez hlavicky `X-ApiToken` a `X-ApiSecret`.
-- [ ] Over, ze neplatne prihlasenie vrati HTTP 401.
-- [ ] Over, ze pri vacsom pocte objednavok odpoved vrati `next_url`.
-- [ ] Over, ze sa aktualizuje stav objednavky a meta `wms_packages`, ak API vrati shipment number.
+- [ ] Objednávka u detailu → „Synchronizovat z WMS“ → stav a čas synchronizace v rámečku Flash WMS.
+- [ ] `Flash WMS > Nastavení` → „Synchronizovat všechny teď“ → „Poslední běh“ se aktualizuje.
 
-## Logging
+## Logy
 
-- [ ] Vyvolaj chybu API, napriklad zly token na stagingu.
-- [ ] Skontroluj `WooCommerce > Status > Logs`.
-- [ ] Over, ze log ma zdroj `flash-services`.
-- [ ] Over, ze log neobsahuje API token ani API secret.
+- [ ] Chyba API je v `WooCommerce > Stav > Protokoly`, zdroj `flash-services`, včetně HTTP kódu a hlášky WMS; nejsou tam tokeny.
