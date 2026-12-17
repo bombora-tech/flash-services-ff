@@ -136,6 +136,7 @@ class Flash_Services
         if ( is_admin() ) {
             require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-products.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-admin.php';
+            require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-stock-compare.php';
         }
 
         $this->loader = new Flash_Services_Loader();
@@ -210,6 +211,12 @@ class Flash_Services
         $this->loader->add_action('woocommerce_admin_field_flash_services_order_payload_preview', $plugin_admin, 'render_order_payload_preview_field', 10, 1);
         $this->loader->add_filter('woocommerce_admin_settings_sanitize_option_flash_shipping_bundle_parent_product_ids', $plugin_admin, 'sanitize_bundle_parent_product_ids', 10, 3);
         $this->loader->add_filter('woocommerce_admin_settings_sanitize_option_flash_shipping_external_id_shipping_methods', $plugin_admin, 'sanitize_external_shipping_method_ids', 10, 3);
+
+        $stock_compare = new Flash_Services_Stock_Compare();
+
+        $this->loader->add_action('admin_menu', $stock_compare, 'register_menu', 60);
+        $this->loader->add_action('admin_post_flash_services_stock_refresh', $stock_compare, 'handle_refresh');
+        $this->loader->add_action('admin_post_flash_services_stock_csv', $stock_compare, 'handle_csv_export');
     }
 
     /**
