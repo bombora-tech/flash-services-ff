@@ -9,14 +9,14 @@
  * that starts the plugin.
  *
  * @link              #
- * @since             1.3
+ * @since             1.4
  * @package           Flash_Services
  *
  * @wordpress-plugin
  * Plugin Name:       Flash Services API
  * Plugin URI:        https://www.zgruzie.cz
  * Description:       API (Application Public Interface) slouží k napojení Vašeho e-shopu nebo ekonomického softwaru na aplikaci multiklientského skladu Flash WMS. API vyžaduje obousměrnou komunikaci, pro zajištění výměny potřebných informací.
- * Version:           1.3
+ * Version:           1.4
  * Author:            Kopka
  * Author URI:        #
  * License:           GPL-2.0+
@@ -35,7 +35,44 @@ if ( ! defined('WPINC') ) {
  * Start at version 1.0.0 and use SemVer - https://semver.org
  * Rename this for your plugin and update it as you release new versions.
  */
-define('FLASH_SERVICES_VERSION', '1.3');
+define('FLASH_SERVICES_VERSION', '1.4');
+
+/**
+ * Checks GitHub for new plugin versions and offers them in Plugins > Updates.
+ *
+ * Updates are never installed automatically; the administrator confirms each one.
+ * A new version is published by creating a GitHub Release (e.g. tag v1.5) whose
+ * plugin header "Version" is higher than the installed one.
+ */
+function flash_services_init_update_checker ()
+{
+    $library = plugin_dir_path(__FILE__) . 'lib/plugin-update-checker/plugin-update-checker.php';
+
+    if ( ! file_exists($library) ) {
+        return;
+    }
+
+    require_once $library;
+
+    if ( ! class_exists(\YahnisElsts\PluginUpdateChecker\v6\PucFactory::class) ) {
+        return;
+    }
+
+    $update_checker = \YahnisElsts\PluginUpdateChecker\v6\PucFactory::buildUpdateChecker(
+        'https://github.com/bombora-tech/flash-services-ff/',
+        __FILE__,
+        'flash-services'
+    );
+
+    $update_checker->setBranch('main');
+
+    // Optional token for higher GitHub API limits or if the repository becomes private.
+    if ( defined('FLASH_SERVICES_GITHUB_TOKEN') && FLASH_SERVICES_GITHUB_TOKEN ) {
+        $update_checker->setAuthentication(FLASH_SERVICES_GITHUB_TOKEN);
+    }
+}
+
+flash_services_init_update_checker();
 
 /**
  * Declares support for WooCommerce High-Performance Order Storage.
