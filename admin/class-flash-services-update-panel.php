@@ -183,11 +183,22 @@ class Flash_Services_Update_Panel
         foreach ( $errors as $item ) {
             $error = $item['error'] ?? null;
 
-            if ( !$error instanceof WP_Error || 'puc-github-http-error' === $error->get_error_code() ) {
+            if ( !$error instanceof WP_Error ) {
                 continue;
             }
 
-            $messages[] = substr(sanitize_text_field($error->get_error_message()), 0, 300);
+            $message = sanitize_text_field($error->get_error_message());
+
+            // A missing readme / changelog on GitHub (404) is harmless; other HTTP errors explain the failure.
+            if ( 'puc-github-http-error' === $error->get_error_code() && false !== strpos($message, 'status code: 404') ) {
+                continue;
+            }
+
+            if ( false !== strpos($message, 'status code: 403') || false !== strpos($message, 'status code: 429') ) {
+                $message .= ' ' . __('GitHub pravděpodobně omezil počet dotazů z IP adresy serveru. Pomůže token FLASH_SERVICES_GITHUB_TOKEN ve wp-config.php (viz README), nebo počkejte zhruba hodinu.', 'flash-services');
+            }
+
+            $messages[] = substr($message, 0, 500);
         }
 
         return array_values(array_unique($messages));

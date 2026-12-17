@@ -5,7 +5,7 @@ Tags: woocommerce, wms, shipping, parcelshop, bundle
 Requires at least: 5.8
 Tested up to: 6.5
 Requires PHP: 7.4
-Stable tag: 1.4.6
+Stable tag: 1.4.7
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -194,20 +194,25 @@ Vydání nové verze:
 2. Doplňte changelog níže.
 3. Změny slučte do větve `main`. Tím je verze vydaná – weby ji nabídnou k aktualizaci.
 
-Updater bere verzi z hlavičky pluginu ve větvi `main`, dokud v repozitáři není žádný GitHub Release ani tag.
-Pokud někdy vytvoříte Release nebo tag, má přednost před větví – pak je nutné vydávat každou další verzi
-jako Release (s tagem, např. `v1.5`), jinak weby novější verzi z `main` neuvidí.
+Updater bere verzi z hlavičky pluginu ve větvi `main` (od 1.4.7 výhradně – GitHub Releases a tagy se ignorují).
 
 WordPress kontroluje aktualizace zhruba každých 12 hodin. Okamžitě lze zkontrolovat odkazem
 „Zkontrolovat aktualizace“ u pluginu na stránce Pluginy.
 
-Volitelně lze do `wp-config.php` přidat GitHub token (vyšší limit API, nutné při přepnutí repozitáře na soukromý):
+GitHub bez tokenu povoluje 60 dotazů za hodinu z jedné IP adresy (na sdíleném hostingu ji sdílí víc webů).
+Při chybě „Could not retrieve version information“ / HTTP 403 přidejte do `wp-config.php` token
+(fine-grained, jen repozitář `bombora-tech/flash-services-ff`, oprávnění Contents: Read-only).
+Token je nutný i při přepnutí repozitáře na soukromý:
 
 `define( 'FLASH_SERVICES_GITHUB_TOKEN', 'github_pat_...' );`
 
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.4.7 =
+* Kontrola aktualizací se ptá jen na větev `main` (méně dotazů na GitHub API).
+* Panel Aktualizace ukazuje skutečnou chybu z GitHubu (např. HTTP 403 – limit dotazů) s radou, co dělat.
 
 = 1.4.6 =
 * Položka „Flash WMS“ s ikonou v levém menu pod WooCommerce: Nastavení, Sklad WMS vs. web, Aktualizace. Stránka skladu se přesunula z menu WooCommerce (adresa zůstává stejná).
