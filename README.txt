@@ -5,7 +5,7 @@ Tags: woocommerce, wms, shipping, parcelshop, bundle
 Requires at least: 5.8
 Tested up to: 6.5
 Requires PHP: 7.4
-Stable tag: 1.4.4
+Stable tag: 1.4.5
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -208,6 +208,11 @@ Volitelně lze do `wp-config.php` přidat GitHub token (vyšší limit API, nutn
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.4.5 =
+* Opětovné odeslání objednávky: když po doručení nebo vrácení objednávku znovu otevřete (např. Zpracovává se), synchronizace ji podle původní výdejky už nepřepne zpět. Sama najde novou výdejku `číslo-2` … `číslo-9` a dál sleduje ji (poznámka v objednávce). Dokud nová výdejka ve WMS není, stav se nemění a v rámečku Flash WMS je upozornění.
+* Rámeček Flash WMS: pole „Číslo ve WMS“ – výdejku lze nastavit i ručně (uloží se tlačítkem Aktualizovat, zapíše se poznámka).
+* Funguje i pro objednávky doručené nebo vrácené před touto verzí: rozhoduje ruční změna stavu z Dokončeno / Vráceno na sklad zpět do rozpracovaného stavu.
 
 = 1.4.4 =
 * Rámeček Flash WMS v detailu objednávky je v levém sloupci pod Zákazníkem.

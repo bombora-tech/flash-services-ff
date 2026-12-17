@@ -95,6 +95,21 @@ class Flash_Services_Admin
             echo '<p style="margin:6px 0 0;color:#b32d2e">' . esc_html( $sync_error ) . '</p>';
         }
 
+        $prefix         = (string) get_option( 'flash_shipping_order_prefix', '' );
+        $base_number    = $prefix . $order->get_order_number();
+        $tracked_number = Flash_Services_Order_Sync::get_tracked_number( $order, $prefix );
+
+        echo '<p style="margin:8px 0 0"><label for="flash_wms_number">' . esc_html__( 'Číslo ve WMS', 'flash-services' ) . '</label><br>';
+        echo '<input type="text" id="flash_wms_number" name="flash_wms_number" value="' . esc_attr( $tracked_number ) . '" placeholder="' . esc_attr( $base_number ) . '" style="width:100%">';
+        wp_nonce_field( 'flash_services_wms_number', 'flash_wms_number_nonce' );
+        echo '<span class="description">' . esc_html(
+            sprintf(
+                /* translators: %s: example number */
+                __( 'Výdejka, podle které se stav synchronizuje. Při novém odeslání (např. %s-2) se najde sama, lze ji ale zadat i ručně a uložit tlačítkem Aktualizovat.', 'flash-services' ),
+                $base_number
+            )
+        ) . '</span></p>';
+
         if ( current_user_can( 'edit_shop_orders' ) || current_user_can( 'manage_woocommerce' ) ) {
             $url = wp_nonce_url(
                 admin_url( 'admin-post.php?action=flash_services_sync_order&order_id=' . $order->get_id() ),
@@ -161,6 +176,49 @@ class Flash_Services_Admin
         echo '<a class="button" href="' . esc_url( $url ) . '">' . esc_html__( 'Synchronizovat všechny teď', 'flash-services' ) . '</a>';
         echo '<p class="description">' . esc_html__( 'Jednorázově zkontroluje ve WMS všechny rozpracované objednávky, nezávisle na 15minutovém plánu. Funguje i při vypnuté automatické synchronizaci.', 'flash-services' ) . '</p>';
         echo '</td></tr>';
+    }
+
+    /**
+     * Saves the "Číslo ve WMS" field when the order is updated.
+     */
+    public function save_wms_number( $order_id ): void {
+        if ( ! isset( $_POST['flash_wms_number'], $_POST['flash_wms_number_nonce'] ) ) {
+            return;
+        }
+
+        if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['flash_wms_number_nonce'] ) ), 'flash_services_wms_number' ) ) {
+            return;
+        }
+
+        if ( ! current_user_can( 'edit_shop_orders' ) && ! current_user_can( 'manage_woocommerce' ) ) {
+            return;
+        }
+
+        $order = wc_get_order( $order_id );
+
+        if ( ! $order ) {
+            return;
+        }
+
+        $prefix      = (string) get_option( 'flash_shipping_order_prefix', '' );
+        $base_number = $prefix . $order->get_order_number();
+        $new_number  = sanitize_text_field( wp_unslash( $_POST['flash_wms_number'] ) );
+        $old_number  = Flash_Services_Order_Sync::get_tracked_number( $order, $prefix );
+
+        if ( $new_number === $old_number ) {
+            return;
+        }
+
+        if ( '' === $new_number || $new_number === $base_number ) {
+            $order->delete_meta_data( Flash_Services_Order_Sync::META_WMS_NUMBER );
+            $new_number = $base_number;
+        } else {
+            $order->update_meta_data( Flash_Services_Order_Sync::META_WMS_NUMBER, $new_number );
+        }
+
+        $order->delete_meta_data( Flash_Services_Order_Sync::META_SYNC_ERROR );
+        $order->save_meta_data();
+        $order->add_order_note( sprintf( 'WMS: číslo výdejky změněno ručně z %1$s na %2$s.', $old_number, $new_number ) );
     }
 
     /**

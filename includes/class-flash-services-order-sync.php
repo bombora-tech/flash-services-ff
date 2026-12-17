@@ -19,6 +19,12 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     public const META_WMS_SHIPPING_STATUS = '_flash_wms_shipping_status';
     public const META_SYNCED_AT           = '_flash_wms_synced_at';
     public const META_SYNC_ERROR          = '_flash_wms_sync_error';
+    /** WMS sales order number this order follows (re-shipments use e.g. "80747-2"). */
+    public const META_WMS_NUMBER          = '_flash_wms_number';
+    /** WMS number whose final outcome (delivered / returned) was already applied to the order. */
+    public const META_FINAL_NUMBER        = '_flash_wms_final_number';
+
+    private const MAX_RESHIPMENT_SUFFIX = 9;
 
     /**
      * Alternative spellings of the WMS operation status "ok" (Done).
@@ -149,7 +155,8 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
      */
     public function sync_order ( WC_Order $order ): array
     {
-        $order_number = $this->prefix . $order->get_order_number();
+        $base_number  = $this->get_base_number($order);
+        $order_number = self::get_tracked_number($order, $this->prefix);
         $result       = [
             'result'              => 'processed',
             'order_number'        => $order_number,
@@ -173,12 +180,46 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             return $result;
         }
 
+        // The final outcome of this WMS order was already applied and the order was re-opened by hand
+        // (e.g. back to "Zpracovává se" for a re-shipment) – look for the newer WMS order "číslo-2", "-3", …
+        $reshipment_message = '';
+
+        if ( $this->is_final_remote($remote_data)
+             && $order_number === (string)$order->get_meta(self::META_FINAL_NUMBER, true) ) {
+            $newer = $this->find_newer_reshipment($base_number, $order_number);
+
+            if ( $newer ) {
+                $order->add_order_note(sprintf('WMS: sleduje se nová výdejka %1$s (místo %2$s).', $newer['number'], $order_number));
+                $order_number = $newer['number'];
+                $remote_data  = $newer['data'];
+                $order->update_meta_data(self::META_WMS_NUMBER, $order_number);
+                $result['order_number'] = $order_number;
+            } else {
+                $reshipment_message = sprintf(
+                    'Výdejka %1$s je už uzavřená (doručeno / vráceno). Nová výdejka %2$s ve WMS zatím není – stav objednávky se nemění.',
+                    $order_number,
+                    $base_number . '-' . $this->get_next_reshipment_suffix($base_number, $order_number)
+                );
+            }
+        }
+
         $result['wms_status']          = $this->normalize_remote_status_key($remote_data['status'] ?? '');
         $result['wms_shipping_status'] = $this->normalize_remote_status_key($remote_data['shipping_status'] ?? '');
 
         $order->update_meta_data(self::META_WMS_STATUS, $result['wms_status']);
         $order->update_meta_data(self::META_WMS_SHIPPING_STATUS, $result['wms_shipping_status']);
         $order->update_meta_data(self::META_SYNCED_AT, time());
+
+        if ( '' !== $reshipment_message ) {
+            $order->update_meta_data(self::META_SYNC_ERROR, $reshipment_message);
+            $order->save_meta_data();
+
+            $result['result']  = 'skipped';
+            $result['message'] = $reshipment_message;
+
+            return $result;
+        }
+
         $order->delete_meta_data(self::META_SYNC_ERROR);
         $order->save_meta_data();
 
@@ -193,7 +234,102 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
 
         $result['new_status'] = $status_change['new_status'] ?? '';
 
+        if ( '' !== $result['new_status'] && $this->is_final_remote($remote_data) ) {
+            $order->update_meta_data(self::META_FINAL_NUMBER, $order_number);
+            $order->save_meta_data();
+        }
+
         return $result;
+    }
+
+    /**
+     * When an order leaves a final status (delivered / returned) for a status the sync follows,
+     * its current WMS number is recorded as closed, so the sync looks for a re-shipment instead
+     * of moving the order back.
+     */
+    public static function mark_reopened_order ( $order_id, string $from, string $to, $order = null ): void
+    {
+        $final_statuses = [ self::get_delivered_status(), self::get_returned_status() ];
+        $open_statuses  = [ 'processing', self::STATUS_PACKED, self::STATUS_IN_TRANSIT, self::STATUS_TO_PICK ];
+
+        if ( !in_array($from, $final_statuses, true) || !in_array($to, $open_statuses, true) ) {
+            return;
+        }
+
+        $order = $order instanceof WC_Order ? $order : wc_get_order($order_id);
+
+        if ( !$order ) {
+            return;
+        }
+
+        $number = self::get_tracked_number($order, (string)get_option('flash_shipping_order_prefix', ''));
+
+        $order->update_meta_data(self::META_FINAL_NUMBER, $number);
+        $order->save_meta_data();
+    }
+
+    /**
+     * WMS number of the original order, e.g. prefix + "80747".
+     */
+    private function get_base_number ( WC_Order $order ): string
+    {
+        return $this->prefix . $order->get_order_number();
+    }
+
+    /**
+     * WMS number the order currently follows: the saved one, or the original number.
+     */
+    public static function get_tracked_number ( WC_Order $order, string $prefix = '' ): string
+    {
+        $saved = trim((string)$order->get_meta(self::META_WMS_NUMBER, true));
+
+        return '' !== $saved ? $saved : $prefix . $order->get_order_number();
+    }
+
+    /**
+     * True when the WMS reports delivery or return (the end of this shipment).
+     */
+    private function is_final_remote ( array $data ): bool
+    {
+        $codes = array_filter([
+            $this->normalize_remote_status_key($data['shipping_status'] ?? ''),
+            $this->normalize_remote_status_key($data['status'] ?? ''),
+        ]);
+
+        return (bool)array_intersect($codes, array_merge($this->delivered_statuses, $this->returned_statuses));
+    }
+
+    /**
+     * Finds the newest re-shipment "<base>-2" … "<base>-9" after the current number.
+     *
+     * @return array{number:string, data:array}|null
+     */
+    private function get_next_reshipment_suffix ( string $base_number, string $current_number ): int
+    {
+        if ( preg_match('/^' . preg_quote($base_number, '/') . '-(\d+)$/', $current_number, $matches) ) {
+            return (int)$matches[1] + 1;
+        }
+
+        return 2;
+    }
+
+    private function find_newer_reshipment ( string $base_number, string $current_number ): ?array
+    {
+        $start = $this->get_next_reshipment_suffix($base_number, $current_number);
+        $found = null;
+
+        for ( $suffix = $start; $suffix <= self::MAX_RESHIPMENT_SUFFIX; $suffix++ ) {
+            $number = $base_number . '-' . $suffix;
+            $data   = $this->fetch_remote_order_by_number($number);
+
+            if ( !$data ) {
+                break;
+            }
+
+            $found = [ 'number' => $number, 'data' => $data ];
+        }
+
+        return $found;
     }
 
     /**
