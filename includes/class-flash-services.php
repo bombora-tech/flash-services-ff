@@ -137,6 +137,7 @@ class Flash_Services
             require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-products.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-admin.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-stock-compare.php';
+            require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-update-panel.php';
         }
 
         $this->loader = new Flash_Services_Loader();
@@ -217,6 +218,11 @@ class Flash_Services
         $this->loader->add_action('admin_menu', $stock_compare, 'register_menu', 60);
         $this->loader->add_action('admin_post_flash_services_stock_refresh', $stock_compare, 'handle_refresh');
         $this->loader->add_action('admin_post_flash_services_stock_csv', $stock_compare, 'handle_csv_export');
+
+        $update_panel = new Flash_Services_Update_Panel();
+
+        $this->loader->add_action('woocommerce_admin_field_flash_services_update_status', $update_panel, 'render_field', 10, 1);
+        $this->loader->add_action('admin_post_flash_services_check_updates', $update_panel, 'handle_check');
     }
 
     /**

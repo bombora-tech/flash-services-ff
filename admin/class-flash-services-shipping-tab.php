@@ -22,6 +22,7 @@ if ( class_exists('WC_Settings_Page') ) {
                 ''         => __('API', 'flash-services'),
                 'orders'   => __('Objednávky', 'flash-services'),
                 'shipping' => __('Dopravy', 'flash-services'),
+                'updates'  => __('Aktualizace', 'flash-services'),
             ];
         }
 
@@ -32,6 +33,8 @@ if ( class_exists('WC_Settings_Page') ) {
                     return $this->getOrderSettings();
                 case 'shipping':
                     return $this->getShippingSettings();
+                case 'updates':
+                    return $this->getUpdateSettings();
                 case '':
                 default:
                     return $this->getApiSettings();
@@ -102,6 +105,26 @@ if ( class_exists('WC_Settings_Page') ) {
                 [
                     'type' => 'sectionend',
                     'id'   => 'flash_shipping_api_title',
+                ],
+            ];
+        }
+
+        private function getUpdateSettings (): array
+        {
+            return [
+                [
+                    'name' => __('Aktualizace pluginu', 'flash-services'),
+                    'type' => 'title',
+                    'id'   => 'flash_shipping_updates_title',
+                ],
+                [
+                    'name' => __('Verze', 'flash-services'),
+                    'id'   => 'flash_shipping_update_status',
+                    'type' => 'flash_services_update_status',
+                ],
+                [
+                    'type' => 'sectionend',
+                    'id'   => 'flash_shipping_updates_title',
                 ],
             ];
         }

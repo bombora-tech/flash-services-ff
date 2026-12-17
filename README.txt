@@ -184,7 +184,8 @@ Manualny testovaci checklist je v subore `TESTING.md`.
 
 Plugin kontroluje nové verze v repozitáři `bombora-tech/flash-services-ff`
 (knihovna Plugin Update Checker v6 ve složce `lib/plugin-update-checker`).
-Nová verze se zobrazí v `Pluginy` / `Nástěnka > Aktualizace` a instaluje se ručně tlačítkem „Aktualizovat“.
+Nová verze se zobrazí v `WooCommerce > Nastavení > Flash Shipping > Aktualizace`, v `Pluginy` i v `Nástěnka > Aktualizace`
+a instaluje se ručně tlačítkem „Aktualizovat“.
 Nic se neinstaluje automaticky.
 
 Vydání nové verze:
@@ -207,6 +208,9 @@ Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachov
 
 = 1.4 =
 * Kontrola aktualizací z GitHubu (Plugin Update Checker v6) – ruční aktualizace z administrace WordPressu.
+* Záložka `Flash Shipping > Aktualizace`: nainstalovaná a nejnovější verze, tlačítka „Zkontrolovat aktualizace“ a „Aktualizovat“.
+* Stránka `WooCommerce > Sklad WMS vs. web` – porovnání skladu ve WMS a na webu, export CSV.
+* Odstraněny neexistující kódy stavů doručení `rdp` a `rfd`.
 
 = 1.3 =
 * Pridana podpora PPL Parcelshop ID cez `shipping_extern_id`.
