@@ -93,14 +93,6 @@ class Flash_Services
      */
     private function define_sync_hooks (): void
     {
-        $statuses = new Flash_Services_Order_Statuses();
-
-        $this->loader->add_action('init', $statuses, 'register_post_status');
-        $this->loader->add_filter('wc_order_statuses', $statuses, 'add_to_order_statuses');
-        $this->loader->add_filter('bulk_actions-woocommerce_page_wc-orders', $statuses, 'add_bulk_action', 20);
-        $this->loader->add_filter('bulk_actions-edit-shop_order', $statuses, 'add_bulk_action', 20);
-        $this->loader->add_action('admin_head', $statuses, 'print_admin_styles');
-
         $scheduler = new Flash_Services_Sync_Scheduler();
 
         $this->loader->add_action('admin_init', $scheduler, 'maybe_schedule');
@@ -155,7 +147,6 @@ class Flash_Services
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-order.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-order-sync.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-sync-scheduler.php';
-        require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-order-statuses.php';
 
         if ( is_admin() ) {
             require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-products.php';

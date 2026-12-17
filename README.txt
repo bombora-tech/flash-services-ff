@@ -5,7 +5,7 @@ Tags: woocommerce, wms, shipping, parcelshop, bundle
 Requires at least: 5.8
 Tested up to: 6.5
 Requires PHP: 7.4
-Stable tag: 1.4.2
+Stable tag: 1.4.3
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -209,11 +209,14 @@ Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachov
 
 == Changelog ==
 
+= 1.4.3 =
+* Plugin už neregistruje stav „Vráceno na sklad“ ani jeho hromadnou akci a barvu – stav spravuje web (snippet) stejně jako ostatní vlastní stavy. Plugin ho jen nastavuje při synchronizaci podle volby „Stav po vrácení“ (výchozí `wc-vraceno-na-sklad`).
+
 = 1.4.2 =
 * Automatická synchronizace stavů objednávek z WMS každých 15 minut (Action Scheduler), nezávisle na externím volání endpointu. Lze vypnout v `Flash Shipping > API`.
 * Kontrolují se všechny rozpracované objednávky (Zpracovává se, Zabaleno, Na cestě, K vyzvednutí) bez časového omezení. Doručené a vrácené objednávky z fronty vypadnou, takže na každou otevřenou objednávku dojde řada v každém běhu.
 * Pravidla (jen dopředu): WMS „Hotovo“ (`ok`) → Zabaleno; převzetí dopravcem (`arr`, `pfd`, `dep`, `rfp`, `att`, `cus`) → Na cestě; doručeno (`del`) → stav z nastavení (výchozí Dokončeno); odmítnuto/vráceno (`rej`, `pb`, `ret`, `rpa`) → stav z nastavení (výchozí Vráceno na sklad). `rpd` (dopravce má jen data) a `can` stav nemění.
-* Nový stav objednávky „Vráceno na sklad“ (`wc-vraceno-na-sklad`) včetně hromadné akce v seznamu objednávek. Synchronizace už nikdy nenastavuje Vráceno (refunded).
+* Synchronizace už nikdy nenastavuje Vráceno (refunded).
 * V detailu objednávky: poslední stav z WMS, čas synchronizace, chyba a tlačítko „Synchronizovat z WMS“.
 
 = 1.4.1 =
