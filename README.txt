@@ -164,6 +164,18 @@ Plugin ponuka filtre pre upravu spravania bez zasahu do jadra pluginu:
 * `flash_services_tracking_carrier`
 * `flash_services_should_render_tracking_in_email`
 
+== Sklad WMS vs. web ==
+
+Stránka `WooCommerce > Sklad WMS vs. web` porovnává pro každé SKU sklad na webu s množstvím ve WMS
+(`GET /item/stock/`): dostupné, rezervováno a celkem. Rozdíl = sklad na webu − WMS dostupné.
+
+* Výchozí filtr ukazuje jen problémy: rozdíl, SKU chybí ve WMS, položka jen ve WMS, produkt bez SKU.
+* Produkty se berou v hlavním jazyce WPML (jednoduché produkty a varianty). Virtuální produkty se přeskakují,
+  bundle jen pokud je v nastavení „Bundle produkty posielat ako hlavny produkt“.
+* Data z WMS se drží 10 minut v cache, tlačítko „Načíst znovu z WMS“ je obnoví.
+* Export CSV (středník, UTF-8) otevřete přímo v Excelu.
+* Stránka je jen pro čtení – nic nemění na webu ani ve WMS.
+
 == Manualne testovanie ==
 
 Manualny testovaci checklist je v subore `TESTING.md`.
