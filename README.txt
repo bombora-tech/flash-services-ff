@@ -1,159 +1,115 @@
 === Flash Services API ===
-Contributors: kopka
-Donate link: https://nive.sk
+Contributors: kopka, bombora-tech
 Tags: woocommerce, wms, shipping, parcelshop, bundle
-Requires at least: 5.8
-Tested up to: 6.5
+Requires at least: 6.0
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.7
+WC requires at least: 8.0
+WC tested up to: 11.4
+Stable tag: 1.5.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-WooCommerce napojenie na Flash WMS/Stockisimo API pre odosielanie objednavok, produktov a synchronizaciu stavov zasielok.
+Napojení WooCommerce na Flash WMS / Stockisimo API: odesílání objednávek a produktů, synchronizace stavů zásilek.
 
-== Description ==
+== Popis ==
 
-Flash Services API prepaja WooCommerce s Flash WMS/Stockisimo API.
+Plugin propojuje WooCommerce s Flash WMS (Stockisimo API v3):
 
-Plugin riesi:
+* odeslání objednávky do WMS při stavu Zpracovává se – na pozadí, s opakováním při výpadku WMS,
+* ruční odeslání vybraných objednávek (Objednávky → Hromadné akce → Odeslat do WMS),
+* ruční odeslání vybraných produktů včetně EAN (Produkty → Hromadné akce → Odeslat do WMS),
+* mapování doprav WooCommerce na typy doprav ve WMS,
+* odeslání ID výdejního místa jako `shipping_extern_id` (PPL Parcelshop, GLS, DPD, Packeta/Zásilkovna),
+* volitelné odesílání vybraných balíčků jako jednoho produktu,
+* automatická synchronizace stavů objednávek z WMS (Zabaleno, Na cestě, doručeno, vráceno),
+* sledovací čísla v administraci a v e-mailu Na cestě,
+* porovnání skladu WMS a webu, kontrola aktualizací z GitHubu,
+* kompatibilita s WooCommerce HPOS.
 
-* odoslanie objednavky do WMS pri stave `processing`,
-* rucne odoslanie vybranych objednavok z administracie,
-* rucne odoslanie vybranych produktov do WMS,
-* mapovanie WooCommerce doprav na dopravne typy z WMS,
-* odoslanie ID vydajneho miesta ako `shipping_extern_id`,
-* podporu PPL Parcelshop, GLS, DPD a Packeta/Zasilkovna pickup ID,
-* volitelny export vybranych bundle produktov ako hlavny bundle produkt,
-* REST endpoint pre externu synchronizaciu stavov objednavok z WMS,
-* podporu WooCommerce HPOS pre vlastne meta data objednavok,
-* zobrazenie viacerych sledovacich cisel v administracii a e-maile `Na ceste`.
+== Instalace ==
 
-== Installation ==
+1. Nahrajte plugin do `wp-content/plugins/` (na zgruzie.cz složka `flash-services`).
+2. Aktivujte plugin (musí být aktivní WooCommerce).
+3. Otevřete `Flash WMS > Nastavení` (WooCommerce > Nastavení > Flash Shipping).
+4. Vyplňte API Token a API Secret, případně zapněte Dev režim.
+5. V sekci Dopravy klikněte na „Synchronizovat dopravy“ a ke každé dopravě WooCommerce vyberte typ dopravy z WMS.
 
-1. Nahrajte plugin do `wp-content/plugins/flash-services2`.
-2. Aktivujte plugin vo WordPress administracii.
-3. Skontrolujte, ze je aktivny WooCommerce.
-4. Otvorte `WooCommerce > Nastavenia > Flash Shipping`.
-5. Vyplnte API Token, API Secret a pripadne zapnite Dev mod.
-6. Kliknite na `Synchronizovat dopravy`, aby sa nacitali dopravne typy z WMS.
-7. Pri kazdej WooCommerce doprave vyberte zodpovedajuci WMS dopravny typ.
-
-== Nastavenia ==
+== Nastavení ==
 
 = API Token a API Secret =
 
-Pouzivaju sa pri komunikacii s WMS API. Pre REST synchronizaciu je vhodne nastavit samostatny `Sync Secret`.
+Slouží ke komunikaci s API WMS. Pro externí volání synchronizačního endpointu nastavte samostatný `Sync Secret`.
 
 = Sync Secret =
 
-Samostatny secret pre externu synchronizaciu objednavok. Odporucana hlavicka je `X-Flash-Sync-Secret`.
+Samostatný secret pro externí synchronizaci, posílá se v hlavičce `X-Flash-Sync-Secret`.
+Po přechodu externího volání na tuto hlavičku vypněte „Povolit přihlášení v URL“ a „Povolit údaje WMS pro synchronizaci“.
 
-Po prechode externeho volania na tuto hlavicku vypnite nastavenia `Povolit prihlasenie v URL` a `Povolit WMS udaje pre sync`.
+= E-mail pro upozornění =
 
-= Tracking v e-mailoch =
+Kam přijde e-mail, když se objednávku nepodaří odeslat do WMS ani po opakovaných pokusech. Prázdné = e-mail administrátora.
 
-Do bezneho WordPress obsahu alebo textoveho elementu vo VillaTheme WooCommerce Email Template Customizer mozete vlozit:
+= Dev režim =
 
-`[flash_services_tracking]`
+Zapnutý: demo API Stockisimo. Vypnutý: produkční API.
 
-Vo VillaTheme funguje aj placeholder:
+= Prefix objednávky =
 
-`{flash_services_tracking}`
+Přidá se před číslo objednávky odesílané do WMS.
 
-Obe moznosti vypisu vsetky sledovacie cisla aktualnej objednavky ako odkazy. Ak sablona obsahuje aj WC Hook `woocommerce_email_order_meta`, pouzite iba jednu z tychto moznosti, aby sa tracking nevypisal dvakrat.
+= ID výdejního místa =
 
-= Dev mod =
+V nastavení „Dopravy s výdejním místem“ vyberte dopravy, u kterých se má posílat `shipping_extern_id`.
+Jen u nich se zobrazí pole pro meta klíče, ze kterých se ID čte (více klíčů oddělte čárkou, středníkem nebo mezerou).
+Pod polem jsou známé klíče dané dopravy a klíče nalezené v posledních objednávkách – kliknutím se doplní.
 
-Pri zapnutom Dev mode plugin pouziva demo Stockisimo API. Pri vypnutom mode pouziva produkcne API.
+Hodnota se hledá v meta datech položky dopravy, pak v meta datech objednávky a nakonec přes `get_post_meta()`.
+Pro PPL Parcelshop jsou předvyplněné běžné klíče (`_ppl_id`, `ppl_parcelshop_id`, `pickup_id`, `pickup_point_id` a další).
 
-= Prefix objednavky =
+= Sledovací čísla v e-mailech =
 
-Prefix sa prida pred cislo objednavky odosielane do WMS.
+Do textového prvku šablony (VillaTheme Email Template Customizer) vložte `[flash_services_tracking]` nebo `{flash_services_tracking}`.
+Pokud šablona obsahuje i hook `woocommerce_email_order_meta`, použijte jen jednu možnost, jinak se tracking vypíše dvakrát.
 
-= Mapovanie doprav =
+== Odesílání objednávek ==
 
-Po synchronizacii doprav z WMS sa pri kazdej WooCommerce doprave vyberie WMS dopravny typ.
+* Při přechodu do stavu Zpracovává se se objednávka zařadí do plánovače WooCommerce (Action Scheduler) a odešle se na pozadí – zákazník na děkovací stránce nečeká na WMS.
+* Když WMS neodpovídá (restart, výpadek, HTTP 5xx, vypršení spojení), odeslání se zopakuje za 2, 10, 30, 60 a 180 minut (celkem 6 pokusů). Každý neúspěch se zapíše do poznámky objednávky.
+* Chyba v datech (např. chybí doprava nebo SKU) se neopakuje – rovnou poznámka a e-mail.
+* Po posledním neúspěchu: poznámka „objednávka NEBYLA odeslána do WMS“ a e-mail na adresu z nastavení.
+* Pokud výdejka ve WMS už existuje (HTTP 409, nebo odpověď nedorazila kvůli vypršení času), objednávka se označí jako odeslaná a nepošle se dvakrát.
+* Rámeček Flash WMS v detailu objednávky ukazuje, zda je objednávka odeslaná, případně poslední chybu.
+* Ruční odeslání: Objednávky → označit → Hromadné akce → „Odeslat do WMS“. Objednávka označená jako odeslaná se nejdřív ověří ve WMS a pošle se znovu jen tehdy, když tam chybí.
 
-= ID vydajneho miesta =
+== Odesílání produktů ==
 
-Najprv v nastaveni `Dopravy s vydajnym miestom` vyberte WooCommerce dopravy, pri ktorych sa ma posielat `shipping_extern_id`.
+Produkty → označit → Hromadné akce → „Odeslat do WMS“.
 
-Iba pre vybrane dopravy sa zobrazi pole pre meta kluce, z ktorych sa ma citat pickup/parcelshop ID. Klucov moze byt viac, oddeluju sa ciarkou, bodkociarkou alebo medzerou.
+* Do WMS se posílá kód (SKU) a název (`POST item/`), EAN zvlášť přes `POST item/add-ean/`.
+* EAN se bere z pole WooCommerce „GTIN, UPC, EAN nebo ISBN“ (záložní pole `_gtin_schema_code`). Posílá se jen platný kód s 8–14 číslicemi.
+* Produkt, který už ve WMS je (HTTP 409), se neoznačí jako chyba – jen se doplní EAN.
+* Variabilní produkt se pošle jako jednotlivé varianty (objednávky používají SKU varianty). Překlady WPML se převedou na produkt v hlavním jazyce.
+* Výsledek pro každý produkt (založeno / už existuje / chyba + stav EAN) se ukáže nad seznamem produktů.
 
-Pod polom sa zobrazuju zname kluce pre konkretnu dopravnu metodu a kluce najdene v poslednych objednavkach s rovnakou dopravou. Kliknutim na navrhnuty kluc sa doplni do pola.
+== Balíčky ==
 
-Plugin hlada hodnotu najprv v meta datach shipping polozky objednavky, potom cez WooCommerce order meta API a nakoniec cez legacy `get_post_meta()` pre kompatibilitu s dopravnymi pluginmi. Ak doprava nie je vybrana v zozname `Dopravy s vydajnym miestom`, `shipping_extern_id` sa pre nu neposiela.
+V nastavení „Balíčky posílat jako jeden produkt“:
 
-Pre PPL Parcelshop su prednastavene bezne kluce:
+* balíček v seznamu se do WMS pošle jako jeden produkt a jeho položky se v objednávce přeskočí (překlady WPML se převedou na hlavní jazyk),
+* balíček mimo seznam se neposílá, do WMS jdou jeho jednotlivé položky.
 
-* `_ppl_id`
-* `ppl_id`
-* `_ppl_data`
-* `ppl_data`
-* `ppl_parcelshop_id`
-* `_ppl_parcelshop_id`
-* `ppl_parcel_shop_id`
-* `_ppl_parcel_shop_id`
-* `ppl_pickup_id`
-* `_ppl_pickup_id`
-* `parcelshop_id`
-* `_parcelshop_id`
-* `pickup_id`
-* `_pickup_id`
-* `pickup_point_id`
-* `_pickup_point_id`
+== Synchronizace stavů ==
 
-Hodnota sa do WMS odosiela ako `shipping_extern_id`.
+Automaticky každých 15 minut (lze vypnout), jednorázově tlačítkem „Synchronizovat všechny teď“ nebo u objednávky tlačítkem „Synchronizovat z WMS“.
+Externí endpoint `/wp-json/flash-sync/v1/orders/` (parametry `limit` 1–50, `page`, `run_id`) funguje dál; autorizace: uživatel s právem `manage_woocommerce`, hlavička `X-Flash-Sync-Secret`, případně starší `X-ApiToken` + `X-ApiSecret`.
 
-== Bundle produkty ==
+== Logy ==
 
-V nastaveniach je pole `Bundle produkty posielat ako hlavny produkt`.
+Chyby API se zapisují do `WooCommerce > Stav > Protokoly` (zdroj `flash-services`), včetně HTTP kódu a chybové hlášky WMS (`msg`).
+Tokeny ani secrety se nelogují.
 
-Ak je bundle produkt v zozname:
-
-* do WMS sa odosle samotny bundle produkt,
-* jeho polozky sa v exporte objednavky preskocia,
-* pri WPML prekladoch sa vybrany produkt normalizuje na produkt v hlavnom jazyku.
-
-Ak bundle produkt nie je v zozname:
-
-* zachova sa povodne spravanie,
-* bundle parent sa neposiela,
-* do WMS sa odoslu jednotlive polozky bundle produktu.
-
-== REST sync endpoint ==
-
-Endpoint:
-
-`/wp-json/flash-sync/v1/orders/`
-
-Parametre:
-
-* `limit` - pocet objednavok v davke, minimum 1, maximum 50, predvolene 20.
-* `page` - stranka davky, minimum 1.
-* `run_id` - identifikator stabilneho snapshotu; pri dalsej davke sa prevezme z `next_url`.
-
-Autorizacia:
-
-* prihlaseny pouzivatel s pravom `manage_woocommerce`,
-* odporucana hlavicka `X-Flash-Sync-Secret`, alebo
-* legacy hlavicky `X-ApiToken` a `X-ApiSecret`, ak su povolene v nastaveniach.
-
-Pre spatnu kompatibilitu moze endpoint podporovat aj query parametre, ale iba ked je zapnute nastavenie `Povolit prihlasenie v URL`. Prihlasovacie udaje v URL sa neodporucaju.
-
-== Logging ==
-
-API chyby sa zapisuju cez WooCommerce logger so zdrojom `flash-services`.
-
-Logy najdete v administracii:
-
-`WooCommerce > Status > Logs`
-
-Plugin neloguje API tokeny, API secret, Sync Secret ani telo chybovej odpovede. Pri chybach uklada iba technicke info ako endpoint, HTTP status, velkost odpovede, cislo objednavky alebo kod produktu.
-
-== Hooks ==
-
-Plugin ponuka filtre pre upravu spravania bez zasahu do jadra pluginu:
+== Filtry ==
 
 * `flash_services_pickup_external_id`
 * `flash_services_pickup_external_id_enabled`
@@ -171,14 +127,14 @@ Stránka `Flash WMS > Sklad WMS vs. web` porovnává pro každé SKU sklad na we
 
 * Výchozí filtr ukazuje jen problémy: rozdíl, SKU chybí ve WMS, položka jen ve WMS, produkt bez SKU.
 * Produkty se berou v hlavním jazyce WPML (jednoduché produkty a varianty). Virtuální produkty se přeskakují,
-  bundle jen pokud je v nastavení „Bundle produkty posielat ako hlavny produkt“.
+  balíčky jen pokud jsou v nastavení „Balíčky posílat jako jeden produkt“.
 * Data z WMS se drží 10 minut v cache, tlačítko „Načíst znovu z WMS“ je obnoví.
 * Export CSV (středník, UTF-8) otevřete přímo v Excelu.
 * Stránka je jen pro čtení – nic nemění na webu ani ve WMS.
 
-== Manualne testovanie ==
+== Ruční testování ==
 
-Manualny testovaci checklist je v subore `TESTING.md`.
+Kontrolní seznam je v souboru `TESTING.md`.
 
 == Aktualizace z GitHubu ==
 
@@ -209,6 +165,17 @@ Token je nutný i při přepnutí repozitáře na soukromý:
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.5.0 =
+* Odeslání objednávky do WMS běží na pozadí (Action Scheduler) – zákazník nečeká na WMS po návratu z platební brány.
+* Při výpadku nebo restartu WMS se odeslání zopakuje (2, 10, 30, 60, 180 min); každý pokus v poznámce objednávky, po posledním neúspěchu poznámka a e-mail. Nové nastavení „E-mail pro upozornění“.
+* Duplicitní výdejka (HTTP 409) nebo vypršení času, kdy výdejka ve WMS vznikla, se pozná – objednávka se nepošle dvakrát.
+* Chybové hlášky WMS (`msg`) se zobrazují v administraci, poznámkách i v logu.
+* Rámeček Flash WMS ukazuje, zda je objednávka odeslaná, a poslední chybu odeslání.
+* Objednávky: standardní hromadná akce „Odeslat do WMS“ (místo tlačítka nad tabulkou); u odeslaných objednávek se nejdřív ověří, zda výdejka ve WMS je.
+* Produkty: hromadná akce „Odeslat do WMS“ s výsledkem pro každý produkt; EAN z pole WooCommerce „GTIN, UPC, EAN nebo ISBN“ přes `item/add-ean/`; posílají se jen zdokumentovaná pole (kód, název) – dříve se posílalo ID produktu jako značka, text „virtuální balíček“ jako EAN a prázdná váha; existující položka (409) už není chyba; variabilní produkty se posílají jako varianty.
+* Všechny texty pluginu v češtině, textová doména `flash-services`, Tested up to 7.2.
+* Odstraněn nepoužívaný soubor `class-flash-serices-order.php`.
 
 = 1.4.7 =
 * Kontrola aktualizací se ptá jen na větev `main` (méně dotazů na GitHub API).
