@@ -16,7 +16,7 @@
  * Plugin Name:       Flash Services API
  * Plugin URI:        https://www.zgruzie.cz
  * Description:       API (Application Public Interface) slouží k napojení Vašeho e-shopu nebo ekonomického softwaru na aplikaci multiklientského skladu Flash WMS. API vyžaduje obousměrnou komunikaci, pro zajištění výměny potřebných informací.
- * Version:           1.4.3
+ * Version:           1.4.4
  * Author:            Kopka
  * Author URI:        #
  * License:           GPL-2.0+
@@ -35,7 +35,7 @@ if ( ! defined('WPINC') ) {
  * Start at version 1.0.0 and use SemVer - https://semver.org
  * Rename this for your plugin and update it as you release new versions.
  */
-define('FLASH_SERVICES_VERSION', '1.4.3');
+define('FLASH_SERVICES_VERSION', '1.4.4');
 define('FLASH_SERVICES_FILE', __FILE__);
 
 /**

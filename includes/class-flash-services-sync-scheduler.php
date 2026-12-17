@@ -12,6 +12,7 @@ class Flash_Services_Sync_Scheduler
 {
     public const HOOK          = 'flash_services_sync_orders';
     public const CONTINUE_HOOK = 'flash_services_sync_orders_continue';
+    public const MANUAL_HOOK   = 'flash_services_sync_orders_now';
     public const GROUP         = 'flash-services';
     public const LOCK          = 'flash_services_order_sync_lock';
     public const LAST_RUN      = 'flash_services_last_auto_sync';
@@ -58,6 +59,14 @@ class Flash_Services_Sync_Scheduler
             return;
         }
 
+        $this->run_pages('', 1);
+    }
+
+    /**
+     * One-off run started from the settings ("Synchronizovat všechny teď"); ignores the on/off setting.
+     */
+    public function run_manual (): void
+    {
         $this->run_pages('', 1);
     }
 

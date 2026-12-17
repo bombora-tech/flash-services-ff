@@ -5,7 +5,7 @@ Tags: woocommerce, wms, shipping, parcelshop, bundle
 Requires at least: 5.8
 Tested up to: 6.5
 Requires PHP: 7.4
-Stable tag: 1.4.3
+Stable tag: 1.4.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -208,6 +208,10 @@ Volitelně lze do `wp-config.php` přidat GitHub token (vyšší limit API, nutn
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.4.4 =
+* Rámeček Flash WMS v detailu objednávky je v levém sloupci pod Zákazníkem.
+* Tlačítko „Synchronizovat všechny teď“ v `Flash Shipping > API` – jednorázová synchronizace všech rozpracovaných objednávek (běží na pozadí, zhruba do minuty).
 
 = 1.4.3 =
 * Plugin už neregistruje stav „Vráceno na sklad“ ani jeho hromadnou akci a barvu – stav spravuje web (snippet) stejně jako ostatní vlastní stavy. Plugin ho jen nastavuje při synchronizaci podle volby „Stav po vrácení“ (výchozí `wc-vraceno-na-sklad`).
