@@ -59,6 +59,42 @@ class Flash_Services_Admin
     }
 
     /**
+     * Czech labels of WMS operation and delivery status codes.
+     */
+    private const WMS_STATUS_LABELS = [
+        'wt'   => 'Čeká na dodání zboží',
+        'new'  => 'Nová',
+        'pen'  => 'Čeká na zpracování',
+        'proc' => 'Vychystává se',
+        'res'  => 'Kontrola (přeskenování)',
+        'box'  => 'Balí se',
+        'ok'   => 'Hotovo – zabaleno',
+        'rpd'  => 'Dopravce má data zásilky',
+        'arr'  => 'Převzato dopravcem',
+        'pfd'  => 'Připraveno k odjezdu',
+        'dep'  => 'Na cestě',
+        'rfp'  => 'Připraveno k vyzvednutí',
+        'del'  => 'Doručeno',
+        'pb'   => 'Vrací se odesílateli',
+        'ret'  => 'Vráceno',
+        'can'  => 'Zrušeno',
+        'rpa'  => 'Vratka dorazila do skladu',
+        'rej'  => 'Odmítnuto příjemcem',
+        'att'  => 'Neúspěšný pokus o doručení',
+        'cus'  => 'Celní řízení',
+    ];
+
+    private function wms_status_html( string $code ): string {
+        if ( '' === $code ) {
+            return '<span class="fs-muted">—</span>';
+        }
+
+        $label = self::WMS_STATUS_LABELS[ $code ] ?? $code;
+
+        return esc_html( $label ) . ( isset( self::WMS_STATUS_LABELS[ $code ] ) ? ' <code class="fs-code">' . esc_html( $code ) . '</code>' : '' );
+    }
+
+    /**
      * Shows the last known WMS status of the order and a button to sync it now.
      */
     private function render_wms_sync_status( WC_Order $order ): void {
@@ -67,59 +103,39 @@ class Flash_Services_Admin
         $synced_at       = (int) $order->get_meta( Flash_Services_Order_Sync::META_SYNCED_AT, true );
         $sync_error      = (string) $order->get_meta( Flash_Services_Order_Sync::META_SYNC_ERROR, true );
         $result          = isset( $_GET['flash_sync_result'] ) ? sanitize_key( wp_unslash( $_GET['flash_sync_result'] ) ) : '';
-
-        echo '<div class="form-field form-field-wide flash-services-wms-status" style="margin:12px 0 0;padding:8px 10px;border:1px solid #dcdcde;background:#f6f7f7;box-sizing:border-box">';
-        echo '<p style="margin:0 0 6px"><strong>' . esc_html__( 'Flash WMS', 'flash-services' ) . '</strong></p>';
-
-        if ( 'ok' === $result ) {
-            echo '<p style="margin:0 0 6px;color:#00a32a">' . esc_html__( 'Synchronizace proběhla.', 'flash-services' ) . '</p>';
-        } elseif ( 'failed' === $result ) {
-            echo '<p style="margin:0 0 6px;color:#b32d2e">' . esc_html__( 'Synchronizace se nezdařila.', 'flash-services' ) . '</p>';
-        }
-
-        $is_sent    = '' !== (string) $order->get_meta( Flash_Services_Order::META_SENT, true );
-        $send_error = (string) $order->get_meta( Flash_Services_Order::META_SEND_ERROR, true );
+        $is_sent         = '' !== (string) $order->get_meta( Flash_Services_Order::META_SENT, true );
+        $send_error      = (string) $order->get_meta( Flash_Services_Order::META_SEND_ERROR, true );
 
         if ( $is_sent ) {
-            echo '<p style="margin:0 0 4px">' . esc_html__( 'Odesláno do WMS: ano', 'flash-services' ) . '</p>';
+            $pill = '<span class="fs-pill fs-pill--ok">' . esc_html__( 'Ve skladu', 'flash-services' ) . '</span>';
         } elseif ( '' !== $send_error ) {
-            echo '<p style="margin:0 0 4px;color:#b32d2e"><strong>' . esc_html__( 'Neodesláno do WMS:', 'flash-services' ) . '</strong> ' . esc_html( $send_error ) . '</p>';
+            $pill = '<span class="fs-pill fs-pill--bad">' . esc_html__( 'Neodesláno', 'flash-services' ) . '</span>';
         } else {
-            echo '<p style="margin:0 0 4px">' . esc_html__( 'Odesláno do WMS: ne', 'flash-services' ) . '</p>';
+            $pill = '<span class="fs-pill fs-pill--neutral">' . esc_html__( 'Zatím neodesláno', 'flash-services' ) . '</span>';
         }
 
-        if ( $synced_at ) {
-            printf(
-                '<p style="margin:0">%s <code>%s</code><br>%s <code>%s</code><br>%s %s</p>',
-                esc_html__( 'Stav operace:', 'flash-services' ),
-                esc_html( '' !== $wms_status ? $wms_status : '—' ),
-                esc_html__( 'Stav doručení:', 'flash-services' ),
-                esc_html( '' !== $shipping_status ? $shipping_status : '—' ),
-                esc_html__( 'Synchronizováno:', 'flash-services' ),
-                esc_html( wp_date( 'j. n. Y H:i', $synced_at ) )
-            );
-        } else {
-            echo '<p style="margin:0">' . esc_html__( 'Zatím nesynchronizováno.', 'flash-services' ) . '</p>';
+        echo '<div class="form-field form-field-wide fs-order-box">';
+        echo '<div class="fs-order-box__head"><strong><span class="dashicons dashicons-archive" aria-hidden="true"></span> ' . esc_html__( 'Flash WMS', 'flash-services' ) . '</strong>' . $pill . '</div>'; // Pill escaped above.
+
+        if ( 'ok' === $result ) {
+            echo '<p class="fs-order-box__flash fs-order-box__flash--ok">' . esc_html__( 'Stav načten ze skladu.', 'flash-services' ) . '</p>';
+        } elseif ( 'failed' === $result ) {
+            echo '<p class="fs-order-box__flash fs-order-box__flash--bad">' . esc_html__( 'Stav se nepodařilo načíst.', 'flash-services' ) . '</p>';
         }
+
+        if ( ! $is_sent && '' !== $send_error ) {
+            echo '<p class="fs-order-box__error">' . esc_html( $send_error ) . '</p>';
+        }
+
+        echo '<dl class="fs-order-box__list">';
+        echo '<dt>' . esc_html__( 'Sklad', 'flash-services' ) . '</dt><dd>' . $this->wms_status_html( $wms_status ) . '</dd>';
+        echo '<dt>' . esc_html__( 'Doprava', 'flash-services' ) . '</dt><dd>' . $this->wms_status_html( $shipping_status ) . '</dd>';
+        echo '<dt>' . esc_html__( 'Načteno', 'flash-services' ) . '</dt><dd>' . ( $synced_at ? esc_html( wp_date( 'j. n. Y H:i', $synced_at ) ) : '<span class="fs-muted">' . esc_html__( 'zatím ne', 'flash-services' ) . '</span>' ) . '</dd>';
+        echo '</dl>';
 
         if ( '' !== $sync_error ) {
-            echo '<p style="margin:6px 0 0;color:#b32d2e">' . esc_html( $sync_error ) . '</p>';
+            echo '<p class="fs-order-box__error">' . esc_html( $sync_error ) . '</p>';
         }
-
-        $prefix         = (string) get_option( 'flash_shipping_order_prefix', '' );
-        $base_number    = $prefix . $order->get_order_number();
-        $tracked_number = Flash_Services_Order_Sync::get_tracked_number( $order, $prefix );
-
-        echo '<p style="margin:8px 0 0"><label for="flash_wms_number">' . esc_html__( 'Číslo ve WMS', 'flash-services' ) . '</label><br>';
-        echo '<input type="text" id="flash_wms_number" name="flash_wms_number" value="' . esc_attr( $tracked_number ) . '" placeholder="' . esc_attr( $base_number ) . '" style="width:100%">';
-        wp_nonce_field( 'flash_services_wms_number', 'flash_wms_number_nonce' );
-        echo '<span class="description">' . esc_html(
-            sprintf(
-                /* translators: %s: example number */
-                __( 'Výdejka, podle které se stav synchronizuje. Při novém odeslání (např. %s-2) se najde sama, lze ji ale zadat i ručně a uložit tlačítkem Aktualizovat.', 'flash-services' ),
-                $base_number
-            )
-        ) . '</span></p>';
 
         if ( current_user_can( 'edit_shop_orders' ) || current_user_can( 'manage_woocommerce' ) ) {
             $url = wp_nonce_url(
@@ -127,9 +143,38 @@ class Flash_Services_Admin
                 'flash_services_sync_order_' . $order->get_id()
             );
 
-            echo '<p style="margin:8px 0 0"><a class="button button-small" href="' . esc_url( $url ) . '">'
-                 . esc_html__( 'Synchronizovat z WMS', 'flash-services' ) . '</a></p>';
+            echo '<p class="fs-order-box__actions">';
+
+            if ( ! $is_sent && current_user_can( 'manage_woocommerce' ) ) {
+                $send_url = wp_nonce_url(
+                    admin_url( 'admin-post.php?action=flash_services_send_order&order_id=' . $order->get_id() ),
+                    'flash_services_send_order_' . $order->get_id()
+                );
+
+                echo '<a class="button button-small button-primary" href="' . esc_url( $send_url ) . '">'
+                     . esc_html__( 'Odeslat do WMS', 'flash-services' ) . '</a> ';
+            }
+
+            echo '<a class="button button-small" href="' . esc_url( $url ) . '">'
+                 . esc_html__( 'Načíst stav ze skladu', 'flash-services' ) . '</a></p>';
         }
+
+        $prefix         = (string) get_option( 'flash_shipping_order_prefix', '' );
+        $base_number    = $prefix . $order->get_order_number();
+        $tracked_number = Flash_Services_Order_Sync::get_tracked_number( $order, $prefix );
+        $is_custom      = $tracked_number !== $base_number;
+
+        echo '<details class="fs-order-box__more"' . ( $is_custom ? ' open' : '' ) . '><summary>'
+             . esc_html( sprintf( __( 'Číslo výdejky ve WMS: %s', 'flash-services' ), $tracked_number ) ) . '</summary>';
+        echo '<input type="text" id="flash_wms_number" name="flash_wms_number" value="' . esc_attr( $tracked_number ) . '" placeholder="' . esc_attr( $base_number ) . '" aria-label="' . esc_attr__( 'Číslo výdejky ve WMS', 'flash-services' ) . '">';
+        wp_nonce_field( 'flash_services_wms_number', 'flash_wms_number_nonce' );
+        echo '<span class="description">' . esc_html(
+            sprintf(
+                /* translators: %s: example number */
+                __( 'Měňte jen při ručním opětovném odeslání. Výdejku %s-2 plugin najde sám; jinou zadejte sem a uložte tlačítkem Aktualizovat.', 'flash-services' ),
+                $base_number
+            )
+        ) . '</span></details>';
 
         echo '</div>';
     }
@@ -157,14 +202,9 @@ class Flash_Services_Admin
             $result = 'queued';
         }
 
-        wp_safe_redirect( add_query_arg(
-            [
-                'page'           => 'wc-settings',
-                'tab'            => 'flash_shipping',
-                'flash_sync_all' => $result,
-            ],
-            admin_url( 'admin.php' )
-        ) );
+        $back = wp_get_referer() ?: admin_url( 'admin.php?page=wc-settings&tab=flash_shipping&section=sync' );
+
+        wp_safe_redirect( add_query_arg( 'flash_sync_all', $result, remove_query_arg( [ 'flash_sync_all', 'flash_test' ], $back ) ) );
         exit;
     }
 
@@ -179,13 +219,13 @@ class Flash_Services_Admin
         echo '<tr valign="top"><th scope="row" class="titledesc">' . esc_html( $title ) . '</th><td class="forminp">';
 
         if ( 'queued' === $result ) {
-            echo '<div class="notice notice-success inline"><p>' . esc_html__( 'Synchronizace všech rozpracovaných objednávek je spuštěná, proběhne zhruba do minuty. Výsledek uvidíte u „Poslední běh“ po obnovení stránky.', 'flash-services' ) . '</p></div>';
+            echo '<div class="notice notice-success inline"><p>' . esc_html__( 'Kontrola stavů běží na pozadí, hotovo bývá do minuty. Výsledek uvidíte po obnovení stránky.', 'flash-services' ) . '</p></div>';
         } elseif ( 'unavailable' === $result ) {
             echo '<div class="notice notice-error inline"><p>' . esc_html__( 'Plánovač akcí WooCommerce není k dispozici.', 'flash-services' ) . '</p></div>';
         }
 
-        echo '<a class="button" href="' . esc_url( $url ) . '">' . esc_html__( 'Synchronizovat všechny teď', 'flash-services' ) . '</a>';
-        echo '<p class="description">' . esc_html__( 'Jednorázově zkontroluje ve WMS všechny rozpracované objednávky, nezávisle na 15minutovém plánu. Funguje i při vypnuté automatické synchronizaci.', 'flash-services' ) . '</p>';
+        echo '<a class="button" href="' . esc_url( $url ) . '">' . esc_html__( 'Zkontrolovat všechny objednávky teď', 'flash-services' ) . '</a>';
+        echo '<p class="description">' . esc_html__( 'Nemusíte čekat na další automatickou kontrolu. Funguje i při vypnutém automatickém režimu.', 'flash-services' ) . '</p>';
         echo '</td></tr>';
     }
 

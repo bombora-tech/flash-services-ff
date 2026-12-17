@@ -165,6 +165,7 @@ class Flash_Services
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-admin.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-stock-compare.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-admin-menu.php';
+            require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-overview.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-update-panel.php';
         }
 
@@ -242,6 +243,13 @@ class Flash_Services
         $this->loader->add_filter('woocommerce_admin_settings_sanitize_option_flash_shipping_external_id_shipping_methods', $plugin_admin, 'sanitize_external_shipping_method_ids', 10, 3);
 
         $stock_compare = new Flash_Services_Stock_Compare();
+
+        $overview = new Flash_Services_Overview();
+
+        $this->loader->add_action('admin_post_flash_services_test_connection', $overview, 'handle_test_connection');
+        $this->loader->add_action('woocommerce_admin_field_flash_services_connection_test', $overview, 'render_connection_test_field', 10, 1);
+        $this->loader->add_action('admin_enqueue_scripts', $overview, 'enqueue_assets');
+        $this->loader->add_filter('admin_body_class', $overview, 'add_body_class');
 
         $admin_menu = new Flash_Services_Admin_Menu($stock_compare);
 

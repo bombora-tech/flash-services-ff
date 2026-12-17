@@ -13,6 +13,7 @@ class Flash_Services_Admin_Menu
     private const CAPABILITY   = 'manage_woocommerce';
     private const SETTINGS_URL = 'admin.php?page=wc-settings&tab=flash_shipping';
     private const UPDATES_URL  = 'admin.php?page=wc-settings&tab=flash_shipping&section=updates';
+    private const CONFIG_URL   = 'admin.php?page=wc-settings&tab=flash_shipping&section=connection';
     private const STOCK_SLUG   = 'flash-services-stock';
 
     /** Just below WooCommerce (55.5) and Products (55.6). */
@@ -39,16 +40,24 @@ class Flash_Services_Admin_Menu
 
         add_submenu_page(
             self::SETTINGS_URL,
-            __('Nastavení', 'flash-services'),
-            __('Nastavení', 'flash-services'),
+            __('Přehled', 'flash-services'),
+            __('Přehled', 'flash-services'),
             self::CAPABILITY,
             self::SETTINGS_URL
         );
 
         add_submenu_page(
             self::SETTINGS_URL,
+            __('Nastavení', 'flash-services'),
+            __('Nastavení', 'flash-services'),
+            self::CAPABILITY,
+            self::CONFIG_URL
+        );
+
+        add_submenu_page(
+            self::SETTINGS_URL,
             __('Sklad WMS vs. web', 'flash-services'),
-            __('Sklad WMS vs. web', 'flash-services'),
+            __('Sklad', 'flash-services'),
             self::CAPABILITY,
             self::STOCK_SLUG,
             [ $this->stock_compare, 'render_page' ]
@@ -79,7 +88,11 @@ class Flash_Services_Admin_Menu
 
         $section = isset($_GET['section']) ? sanitize_key(wp_unslash($_GET['section'])) : '';
 
-        return 'updates' === $section ? self::UPDATES_URL : self::SETTINGS_URL;
+        if ( '' === $section ) {
+            return self::SETTINGS_URL;
+        }
+
+        return 'updates' === $section ? self::UPDATES_URL : self::CONFIG_URL;
     }
 
     /**
@@ -90,7 +103,7 @@ class Flash_Services_Admin_Menu
         $links = is_array($links) ? $links : [];
 
         $own = [
-            'settings' => '<a href="' . esc_url(admin_url(self::SETTINGS_URL)) . '">' . esc_html__('Nastavení', 'flash-services') . '</a>',
+            'settings' => '<a href="' . esc_url(admin_url(self::SETTINGS_URL)) . '">' . esc_html__('Přehled a nastavení', 'flash-services') . '</a>',
             'stock'    => '<a href="' . esc_url(admin_url('admin.php?page=' . self::STOCK_SLUG)) . '">' . esc_html__('Sklad WMS', 'flash-services') . '</a>',
         ];
 

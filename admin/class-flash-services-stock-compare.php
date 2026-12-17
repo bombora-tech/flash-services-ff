@@ -106,8 +106,9 @@ class Flash_Services_Stock_Compare
         $filter = isset($_GET['state']) ? sanitize_key(wp_unslash($_GET['state'])) : 'problems';
         $search = isset($_GET['s']) ? sanitize_text_field(wp_unslash($_GET['s'])) : '';
 
-        echo '<div class="wrap">';
-        echo '<h1>' . esc_html__('Sklad WMS vs. web', 'flash-services') . '</h1>';
+        echo '<div class="wrap fs-wrap">';
+        Flash_Services_Overview::render_header('stock');
+        echo '<h2 class="fs-page-title">' . esc_html__('Sklad: WMS vs. web', 'flash-services') . '</h2>';
 
         if ( isset($data['error']) ) {
             echo '<div class="notice notice-error"><p>' . esc_html($data['error']) . '</p></div>';
@@ -131,10 +132,13 @@ class Flash_Services_Stock_Compare
         }
 
         printf(
-            '<p>%s <strong>%s</strong>. %s</p>',
-            esc_html__('Stav WMS načten:', 'flash-services'),
+            '<p class="fs-lead">%1$s <strong>%2$s</strong>. %3$s</p>'
+            . '<details class="fs-details"><summary>%4$s</summary><p>%5$s</p></details>',
+            esc_html__('Stav skladu načten', 'flash-services'),
             esc_html(wp_date('j. n. Y H:i', $data['fetched_at'])),
-            esc_html__('Porovnává se sklad na webu s množstvím „dostupné“ ve WMS (celkem minus rezervace na otevřené výdejky). Objednávky, které ještě nebyly odeslány do WMS (např. čekají na platbu), sníží sklad na webu, ale ve WMS ještě ne – proto mohou způsobit dočasný rozdíl.', 'flash-services')
+            esc_html__('Rozdíl = sklad na webu − dostupné ve WMS.', 'flash-services'),
+            esc_html__('Proč může být rozdíl?', 'flash-services'),
+            esc_html__('„Dostupné“ ve WMS je množství bez rezervací pro rozpracované výdejky. Objednávky, které ještě do WMS neodešly (např. čekají na platbu), už snížily sklad na webu, ale ve WMS ještě ne – rozdíl je pak jen dočasný.', 'flash-services')
         );
 
         $this->render_actions();
