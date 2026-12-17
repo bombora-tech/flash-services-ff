@@ -94,6 +94,32 @@ if ( class_exists('WC_Settings_Page') ) {
                     'autoload' => false,
                 ],
                 [
+                    'name'    => __('Automatická synchronizace stavů', 'flash-services'),
+                    'id'      => 'flash_shipping_auto_sync',
+                    'type'    => 'checkbox',
+                    'default' => 'yes',
+                    'desc'    => __('Každých 15 minut zkontrolovat ve WMS všechny rozpracované objednávky: Hotovo → Zabaleno, převzato dopravcem → Na cestě, doručeno → stav níže, vráceno → stav níže.', 'flash-services'),
+                    'desc_tip' => $this->get_last_auto_sync_text(),
+                ],
+                [
+                    'name'    => __('Stav po doručení', 'flash-services'),
+                    'id'      => 'flash_shipping_delivered_status',
+                    'type'    => 'select',
+                    'class'   => 'wc-enhanced-select',
+                    'default' => 'wc-completed',
+                    'options' => wc_get_order_statuses(),
+                    'desc'    => __('Nastaví se, když WMS hlásí doručení (del).', 'flash-services'),
+                ],
+                [
+                    'name'    => __('Stav po vrácení', 'flash-services'),
+                    'id'      => 'flash_shipping_returned_status',
+                    'type'    => 'select',
+                    'class'   => 'wc-enhanced-select',
+                    'default' => 'wc-vraceno-na-sklad',
+                    'options' => wc_get_order_statuses(),
+                    'desc'    => __('Nastaví se, když zásilku příjemce odmítl nebo se vrací odesílateli (rej, pb, ret, rpa).', 'flash-services'),
+                ],
+                [
                     'name' => __('Test dát objednávky', 'flash-services'),
                     'id'   => 'flash_shipping_order_payload_preview',
                     'type' => 'flash_services_order_payload_preview',
@@ -107,6 +133,23 @@ if ( class_exists('WC_Settings_Page') ) {
                     'id'   => 'flash_shipping_api_title',
                 ],
             ];
+        }
+
+        private function get_last_auto_sync_text (): string
+        {
+            $last_run = get_option('flash_services_last_auto_sync', []);
+
+            if ( !is_array($last_run) || empty($last_run['time']) ) {
+                return __('Automatická synchronizace zatím neproběhla.', 'flash-services');
+            }
+
+            return sprintf(
+                /* translators: 1: date and time, 2: synced orders, 3: failed orders */
+                __('Poslední běh: %1$s – synchronizováno %2$d, chyb %3$d.', 'flash-services'),
+                wp_date('j. n. Y H:i', (int)$last_run['time']),
+                (int)( $last_run['processed'] ?? 0 ),
+                (int)( $last_run['failed'] ?? 0 )
+            );
         }
 
         private function getUpdateSettings (): array

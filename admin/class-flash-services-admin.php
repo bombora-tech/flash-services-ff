@@ -24,6 +24,8 @@ class Flash_Services_Admin
             return;
         }
 
+        $this->render_wms_sync_status($order);
+
         $tracking_links = (new Flash_Services_Order_Tracking())->get_tracking_links_for_order($order);
 
         if ( empty($tracking_links) ) {
@@ -48,6 +50,81 @@ class Flash_Services_Admin
         echo '</ul>';
     }
 
+
+    /**
+     * Shows the last known WMS status of the order and a button to sync it now.
+     */
+    private function render_wms_sync_status( WC_Order $order ): void {
+        $wms_status      = (string) $order->get_meta( Flash_Services_Order_Sync::META_WMS_STATUS, true );
+        $shipping_status = (string) $order->get_meta( Flash_Services_Order_Sync::META_WMS_SHIPPING_STATUS, true );
+        $synced_at       = (int) $order->get_meta( Flash_Services_Order_Sync::META_SYNCED_AT, true );
+        $sync_error      = (string) $order->get_meta( Flash_Services_Order_Sync::META_SYNC_ERROR, true );
+        $result          = isset( $_GET['flash_sync_result'] ) ? sanitize_key( wp_unslash( $_GET['flash_sync_result'] ) ) : '';
+
+        echo '<div class="flash-services-wms-status" style="margin:12px 0;padding:8px 10px;border:1px solid #dcdcde;background:#f6f7f7">';
+        echo '<p style="margin:0 0 6px"><strong>' . esc_html__( 'Flash WMS', 'flash-services' ) . '</strong></p>';
+
+        if ( 'ok' === $result ) {
+            echo '<p style="margin:0 0 6px;color:#00a32a">' . esc_html__( 'Synchronizace proběhla.', 'flash-services' ) . '</p>';
+        } elseif ( 'failed' === $result ) {
+            echo '<p style="margin:0 0 6px;color:#b32d2e">' . esc_html__( 'Synchronizace se nezdařila.', 'flash-services' ) . '</p>';
+        }
+
+        if ( $synced_at ) {
+            printf(
+                '<p style="margin:0">%s <code>%s</code><br>%s <code>%s</code><br>%s %s</p>',
+                esc_html__( 'Stav operace:', 'flash-services' ),
+                esc_html( '' !== $wms_status ? $wms_status : '—' ),
+                esc_html__( 'Stav doručení:', 'flash-services' ),
+                esc_html( '' !== $shipping_status ? $shipping_status : '—' ),
+                esc_html__( 'Synchronizováno:', 'flash-services' ),
+                esc_html( wp_date( 'j. n. Y H:i', $synced_at ) )
+            );
+        } else {
+            echo '<p style="margin:0">' . esc_html__( 'Zatím nesynchronizováno.', 'flash-services' ) . '</p>';
+        }
+
+        if ( '' !== $sync_error ) {
+            echo '<p style="margin:6px 0 0;color:#b32d2e">' . esc_html( $sync_error ) . '</p>';
+        }
+
+        if ( current_user_can( 'edit_shop_orders' ) || current_user_can( 'manage_woocommerce' ) ) {
+            $url = wp_nonce_url(
+                admin_url( 'admin-post.php?action=flash_services_sync_order&order_id=' . $order->get_id() ),
+                'flash_services_sync_order_' . $order->get_id()
+            );
+
+            echo '<p style="margin:8px 0 0"><a class="button button-small" href="' . esc_url( $url ) . '">'
+                 . esc_html__( 'Synchronizovat z WMS', 'flash-services' ) . '</a></p>';
+        }
+
+        echo '</div>';
+    }
+
+    /**
+     * Synchronizes one order with the WMS and returns to the order screen.
+     */
+    public function handle_sync_single_order(): void {
+        $order_id = isset( $_GET['order_id'] ) ? absint( wp_unslash( $_GET['order_id'] ) ) : 0;
+
+        if ( ! current_user_can( 'edit_shop_orders' ) && ! current_user_can( 'manage_woocommerce' ) ) {
+            wp_die( esc_html__( 'Nemáte oprávnění.', 'flash-services' ), 403 );
+        }
+
+        check_admin_referer( 'flash_services_sync_order_' . $order_id );
+
+        $order = wc_get_order( $order_id );
+
+        if ( ! $order ) {
+            wp_die( esc_html__( 'Objednávka nebyla nalezena.', 'flash-services' ), 404 );
+        }
+
+        $sync   = new Flash_Services_Order_Sync();
+        $result = $sync->sync_order( $order );
+
+        wp_safe_redirect( add_query_arg( 'flash_sync_result', 'failed' === $result['result'] ? 'failed' : 'ok', $order->get_edit_order_url() ) );
+        exit;
+    }
 
     /**
      * Registers the Flash Shipping settings page in WooCommerce.
