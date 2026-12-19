@@ -181,6 +181,8 @@ Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachov
 
 = 1.6.3 =
 * Poznámka zákazníka se do WMS už neposílá (je pro e-shop, ne pro sklad). Objednávky s dlouhou poznámkou tak Stocki neodmítne.
+* Výsledky operací (odeslání objednávek a produktů) jsou barevné: zeleně v pořádku, žlutě nic se nezměnilo / ke kontrole (např. „už ve WMS je“), červeně chyba. Celé upozornění má barvu nejhoršího řádku a souhrn počtů.
+* Nové nastavení Pokročilé → Nové produkty ve WMS → Typ vyskladnění (FIFO / FEFO / LIFO / DEFAULT). Posílá se při založení položky jako „rule“. Když ho WMS odmítne nebo ignoruje, produkt se založí bez něj a výsledek je žlutý.
 * Kontrola aktualizací se ptá GitHubu jen na větev main (dřív i na releases a tagy). Na serveru s více weby se tak výrazně méně často narazí na limit GitHubu (HTTP 403).
 
 = 1.6.2 =

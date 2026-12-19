@@ -305,6 +305,31 @@ class Flash_Services_Shipping_Tab
     {
         return [
             [
+                'name' => __('Nové produkty ve WMS', 'flash-services'),
+                'type' => 'title',
+                'desc' => __('Platí pro produkty, které zakládáte ve WMS z webu (Produkty → Hromadné akce → Odeslat do WMS). Položek, které už ve WMS jsou, se to netýká – u nich typ vyskladnění změňte ve Stocki.', 'flash-services'),
+                'id'   => 'flash_shipping_item_title',
+            ],
+            [
+                'name'     => __('Typ vyskladnění', 'flash-services'),
+                'id'       => 'flash_shipping_item_rule',
+                'type'     => 'select',
+                'default'  => '',
+                'options'  => [
+                    ''        => __('Neposílat (podle výchozího nastavení skladu)', 'flash-services'),
+                    'FIFO'    => __('FIFO – nejdřív se vydává nejstarší naskladněné zboží', 'flash-services'),
+                    'FEFO'    => __('FEFO – nejdřív se vydává zboží s nejbližší expirací', 'flash-services'),
+                    'LIFO'    => __('LIFO – nejdřív se vydává naposledy naskladněné zboží', 'flash-services'),
+                    'DEFAULT' => __('DEFAULT – výchozí pravidlo Stocki', 'flash-services'),
+                ],
+                'desc'     => __('Pošle se jako pole „rule“. Pokud ho WMS při založení odmítne, produkt se založí bez něj a ve výsledku uvidíte žluté upozornění.', 'flash-services'),
+                'autoload' => false,
+            ],
+            [
+                'type' => 'sectionend',
+                'id'   => 'flash_shipping_item_title',
+            ],
+            [
                 'name' => __('Test dat objednávky', 'flash-services'),
                 'type' => 'title',
                 'desc' => __('Ukáže, co by plugin poslal do WMS pro zadanou objednávku. Nic se neodešle.', 'flash-services'),
