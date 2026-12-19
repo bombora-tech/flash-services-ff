@@ -16,7 +16,7 @@
  * Plugin Name:       Flash Services API
  * Plugin URI:        https://www.zgruzie.cz
  * Description:       Napojení WooCommerce na Flash WMS (Stockisimo): odesílání objednávek a produktů, synchronizace stavů a sledovacích čísel.
- * Version:           1.6.2
+ * Version:           1.6.3
  * Author:            Kopka
  * Author URI:        #
  * License:           GPL-2.0+
@@ -35,7 +35,7 @@ if ( ! defined('WPINC') ) {
  * Start at version 1.0.0 and use SemVer - https://semver.org
  * Rename this for your plugin and update it as you release new versions.
  */
-define('FLASH_SERVICES_VERSION', '1.6.2');
+define('FLASH_SERVICES_VERSION', '1.6.3');
 define('FLASH_SERVICES_FILE', __FILE__);
 
 /**
@@ -69,10 +69,11 @@ function flash_services_init_update_checker ()
 
     // Versions are released by merging into "main", so only the branch is checked.
     // Skipping the release and tag lookups saves GitHub API calls (60/hour per server IP without a token).
+    // PUC builds the filter name as "puc_vcs_update_detection_strategies-<slug>".
     add_filter(
-        'puc_vcs_update_detection_strategies',
+        $update_checker->getUniqueName('vcs_update_detection_strategies'),
         static function ( $strategies, $slug = '' ) {
-            if ( 'flash-services' !== $slug || !isset($strategies['branch']) ) {
+            if ( !isset($strategies['branch']) ) {
                 return $strategies;
             }
 

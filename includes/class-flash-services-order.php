@@ -485,7 +485,8 @@ class Flash_Services_Order extends Flash_Services_Connector
             $data['delivery']['delivery_country'] = $order->get_shipping_country();
             $data['delivery']['delivery_phone']   = $order->get_billing_phone();
             $data['delivery']['delivery_email']   = $order->get_billing_email();
-            $data['delivery']['delivery_note']    = $order->get_customer_note();
+            // The customer note is for the e-shop, not for the warehouse.
+            $data['delivery']['delivery_note']    = '';
         } else {
             return [
                     'result'  => 'Error',
