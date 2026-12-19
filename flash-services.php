@@ -16,7 +16,7 @@
  * Plugin Name:       Flash Services API
  * Plugin URI:        https://www.zgruzie.cz
  * Description:       Napojení WooCommerce na Flash WMS (Stockisimo): odesílání objednávek a produktů, synchronizace stavů a sledovacích čísel.
- * Version:           1.6.1
+ * Version:           1.6.2
  * Author:            Kopka
  * Author URI:        #
  * License:           GPL-2.0+
@@ -35,7 +35,7 @@ if ( ! defined('WPINC') ) {
  * Start at version 1.0.0 and use SemVer - https://semver.org
  * Rename this for your plugin and update it as you release new versions.
  */
-define('FLASH_SERVICES_VERSION', '1.6.1');
+define('FLASH_SERVICES_VERSION', '1.6.2');
 define('FLASH_SERVICES_FILE', __FILE__);
 
 /**

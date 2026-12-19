@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.6.1
+Stable tag: 1.6.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -178,6 +178,10 @@ Token je nutný i při přepnutí repozitáře na soukromý:
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.6.2 =
+* Nové tlačítko v boxu Flash WMS u objednávky: „Odeslat znovu jako …-2“. Pošle objednávku do WMS pod dalším volným číslem (-2 až -9) s aktuálními položkami a rozdělením balení, uloží nové číslo pro synchronizaci stavů a zapíše poznámku. Pro případ, kdy je výdejka ve WMS smazaná, ale API ji pod původním číslem vrací dál.
+* Ruční a hromadné odeslání kontroluje sledované číslo výdejky (např. -2), ne jen původní číslo objednávky. Hláška „už ve WMS je“ ukazuje číslo výdejky a radí další krok.
 
 = 1.6.1 =
 * Flash WMS má vlastní stránku a položku v levém menu přímo nad WooCommerce (dřív záložka ve WooCommerce > Nastavení, kvůli které svítilo menu WooCommerce). Staré odkazy se přesměrují, uložená nastavení zůstávají.
