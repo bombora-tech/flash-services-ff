@@ -146,6 +146,7 @@ class Flash_Services
          * of the plugin.
          */
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-connector.php';
+        require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-notice.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-product-helper.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-bundle-order-items.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-wms-stock.php';

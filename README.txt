@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.6.2
+Stable tag: 1.6.3
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -178,6 +178,12 @@ Token je nutný i při přepnutí repozitáře na soukromý:
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.6.3 =
+* Poznámka zákazníka se do WMS už neposílá (je pro e-shop, ne pro sklad). Objednávky s dlouhou poznámkou tak Stocki neodmítne.
+* Výsledky operací (odeslání objednávek a produktů) jsou barevné: zeleně v pořádku, žlutě nic se nezměnilo / ke kontrole (např. „už ve WMS je“), červeně chyba. Celé upozornění má barvu nejhoršího řádku a souhrn počtů.
+* Nové nastavení Pokročilé → Nové produkty ve WMS → Typ vyskladnění (FIFO / FEFO / LIFO / DEFAULT). Posílá se při založení položky jako „rule“. Když ho WMS odmítne nebo ignoruje, produkt se založí bez něj a výsledek je žlutý.
+* Kontrola aktualizací se ptá GitHubu jen na větev main (dřív i na releases a tagy). Na serveru s více weby se tak výrazně méně často narazí na limit GitHubu (HTTP 403).
 
 = 1.6.2 =
 * Nové tlačítko v boxu Flash WMS u objednávky: „Odeslat znovu jako …-2“. Pošle objednávku do WMS pod dalším volným číslem (-2 až -9) s aktuálními položkami a rozdělením balení, uloží nové číslo pro synchronizaci stavů a zapíše poznámku. Pro případ, kdy je výdejka ve WMS smazaná, ale API ji pod původním číslem vrací dál.

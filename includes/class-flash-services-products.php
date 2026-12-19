@@ -86,31 +86,33 @@ class Flash_Services_Products extends Flash_Services_Connector
             return;
         }
 
-        $has_error = false;
+        $levels = [];
 
-        foreach ( $results as $result ) {
+        foreach ( $results as $i => $result ) {
+            $level = 'ok';
+
             if ( 'error' === $result['status'] ) {
-                $has_error = true;
-                break;
+                $level = 'error';
+            } elseif ( in_array($result['status'], [ 'exists', 'warning' ], true )
+                       || false !== strpos((string)$result['ean_message'], 'nepodařilo')
+                       || false !== strpos((string)$result['ean_message'], 'není platný') ) {
+                $level = 'warn';
             }
+
+            $levels[$i] = $level;
         }
 
-        echo '<div class="notice ' . ( $has_error ? 'notice-warning' : 'notice-success' ) . ' is-dismissible"><p><strong>'
-             . esc_html__('Odeslání produktů do WMS', 'flash-services') . '</strong></p><ul style="list-style:disc;margin-left:20px">';
+        Flash_Services_Notice::open(__('Odeslání produktů do WMS', 'flash-services'), $levels);
 
-        foreach ( $results as $result ) {
-            $color = 'error' === $result['status'] ? '#b32d2e' : ( 'exists' === $result['status'] ? '#996800' : '#00a32a' );
-
-            printf(
-                '<li><span style="color:%1$s">%2$s</span> – %3$s%4$s</li>',
-                esc_attr($color),
-                esc_html($result['name'] . ( '' !== $result['code'] ? ' (' . $result['code'] . ')' : '' )),
-                esc_html($result['message']),
-                '' !== $result['ean_message'] ? esc_html(' ' . $result['ean_message']) : ''
+        foreach ( $results as $i => $result ) {
+            Flash_Services_Notice::line(
+                $levels[$i],
+                $result['name'] . ( '' !== $result['code'] ? ' (' . $result['code'] . ')' : '' ),
+                trim($result['message'] . ( '' !== $result['ean_message'] ? ' ' . $result['ean_message'] : '' ))
             );
         }
 
-        echo '</ul></div>';
+        Flash_Services_Notice::close();
     }
 
     /**
@@ -171,10 +173,26 @@ class Flash_Services_Products extends Flash_Services_Connector
      */
     public function get_item_payload ( WC_Product $product ): array
     {
-        return [
+        $payload = [
             'code'  => trim((string)$product->get_sku()),
             'title' => wp_strip_all_tags($product->get_name()),
         ];
+
+        $rule = self::get_item_rule();
+
+        if ( '' !== $rule ) {
+            $payload['rule'] = $rule;
+        }
+
+        return $payload;
+    }
+
+    /** Picking rule for new WMS items from the settings ('' = do not send). */
+    public static function get_item_rule (): string
+    {
+        $rule = strtoupper(trim((string)get_option('flash_shipping_item_rule', '')));
+
+        return in_array($rule, [ 'FIFO', 'FEFO', 'LIFO', 'DEFAULT' ], true) ? $rule : '';
     }
 
     /**
@@ -219,12 +237,37 @@ class Flash_Services_Products extends Flash_Services_Connector
             return $this->result($id, $name, $code, 'error', __('Produkt nemá název.', 'flash-services'));
         }
 
-        $response = $this->get_response('item/', $payload);
+        $response  = $this->get_response('item/', $payload);
+        $rule_note = '';
+
+        // The WMS refused the item with the picking rule: create it without the rule.
+        if ( !is_array($response) && isset($payload['rule']) && 400 === $this->get_last_status_code() ) {
+            $rule_error = $this->get_error_status();
+            unset($payload['rule']);
+            $response = $this->get_response('item/', $payload);
+
+            if ( is_array($response) ) {
+                $rule_note = sprintf(__('Typ vyskladnění %1$s WMS nepřijal (%2$s) – nastavte ho ve Stocki ručně.', 'flash-services'), self::get_item_rule(), $rule_error);
+            }
+        }
+
+        // Read the item back: the WMS may accept the request but ignore "rule".
+        if ( is_array($response) && isset($payload['rule']) ) {
+            $saved_rule = $this->read_item_rule($code, $response);
+
+            if ( null !== $saved_rule && strtoupper($saved_rule) !== $payload['rule'] ) {
+                $rule_note = sprintf(__('WMS uložil typ vyskladnění %1$s místo %2$s – nastavte ho ve Stocki ručně.', 'flash-services'), '' !== $saved_rule ? $saved_rule : '—', $payload['rule']);
+                unset($payload['rule']);
+            }
+        }
 
         if ( is_array($response) ) {
-            $result = $this->result($id, $name, $code, 'created', __('založeno ve WMS.', 'flash-services'));
+            $message = isset($payload['rule'])
+                ? sprintf(__('založeno ve WMS (vyskladnění %s).', 'flash-services'), $payload['rule'])
+                : __('založeno ve WMS.', 'flash-services');
+            $result  = $this->result($id, $name, $code, '' !== $rule_note ? 'warning' : 'created', trim($message . ' ' . $rule_note));
         } elseif ( 409 === $this->get_last_status_code() ) {
-            $result = $this->result($id, $name, $code, 'exists', __('ve WMS už existuje.', 'flash-services'));
+            $result = $this->result($id, $name, $code, 'exists', __('ve WMS už existuje (beze změny).', 'flash-services'));
         } else {
             return $this->result($id, $name, $code, 'error', $this->get_error_status() ?: __('neznámá chyba WMS.', 'flash-services'));
         }
@@ -232,6 +275,20 @@ class Flash_Services_Products extends Flash_Services_Connector
         $result['ean_message'] = $this->send_ean($product, $code);
 
         return $result;
+    }
+
+    /**
+     * Picking rule the WMS stored for the item, or null when it cannot be read.
+     */
+    private function read_item_rule ( string $code, array $create_response ): ?string
+    {
+        if ( array_key_exists('rule', $create_response) ) {
+            return (string)$create_response['rule'];
+        }
+
+        $item = $this->get_response_get('item/' . rawurlencode($code) . '/');
+
+        return is_array($item) && array_key_exists('rule', $item) ? (string)$item['rule'] : null;
     }
 
     /**

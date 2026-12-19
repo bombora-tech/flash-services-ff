@@ -485,7 +485,8 @@ class Flash_Services_Order extends Flash_Services_Connector
             $data['delivery']['delivery_country'] = $order->get_shipping_country();
             $data['delivery']['delivery_phone']   = $order->get_billing_phone();
             $data['delivery']['delivery_email']   = $order->get_billing_email();
-            $data['delivery']['delivery_note']    = $order->get_customer_note();
+            // The customer note is for the e-shop, not for the warehouse.
+            $data['delivery']['delivery_note']    = '';
         } else {
             return [
                     'result'  => 'Error',
@@ -982,7 +983,7 @@ class Flash_Services_Order extends Flash_Services_Connector
             if ( '' !== (string)$order->get_meta(self::META_SENT, true) ) {
 
                 if ( $this->remote_order_exists($number) ) {
-                    $results[] = [ 'number' => $order->get_order_number(), 'ok' => true, 'message' => sprintf(__('výdejka %s už ve WMS je. Pokud ve WMS chybí, použijte v objednávce „Odeslat znovu jako …“.', 'flash-services'), $number) ];
+                    $results[] = [ 'number' => $order->get_order_number(), 'ok' => true, 'level' => 'warn', 'message' => sprintf(__('výdejka %s už ve WMS je, nic se neodeslalo. Pokud ve WMS chybí, použijte v objednávce „Odeslat znovu jako …“.', 'flash-services'), $number) ];
                     continue;
                 }
 
@@ -1027,21 +1028,19 @@ class Flash_Services_Order extends Flash_Services_Connector
             return;
         }
 
-        $all_ok = !in_array(false, array_column($results, 'ok'), true);
+        $levels = [];
 
-        echo '<div class="notice ' . ( $all_ok ? 'notice-success' : 'notice-warning' ) . ' is-dismissible"><p><strong>'
-             . esc_html__('Odeslání objednávek do WMS', 'flash-services') . '</strong></p><ul style="list-style:disc;margin-left:20px">';
-
-        foreach ( $results as $result ) {
-            printf(
-                '<li><span style="color:%1$s">#%2$s</span> – %3$s</li>',
-                $result['ok'] ? '#00a32a' : '#b32d2e',
-                esc_html($result['number']),
-                esc_html($result['message'])
-            );
+        foreach ( $results as $i => $result ) {
+            $levels[$i] = isset($result['level']) ? (string)$result['level'] : ( !empty($result['ok']) ? 'ok' : 'error' );
         }
 
-        echo '</ul></div>';
+        Flash_Services_Notice::open(__('Odeslání objednávek do WMS', 'flash-services'), $levels);
+
+        foreach ( $results as $i => $result ) {
+            Flash_Services_Notice::line($levels[$i], '#' . $result['number'], (string)$result['message']);
+        }
+
+        Flash_Services_Notice::close();
     }
 
 }
