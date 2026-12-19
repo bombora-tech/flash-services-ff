@@ -55,6 +55,131 @@ class Flash_Services_Order extends Flash_Services_Connector
         add_filter('handle_bulk_actions-edit-shop_order', [ $this, 'handle_bulk_action' ], 10, 3);
         add_action('admin_notices', [ $this, 'render_bulk_results_notice' ]);
         add_action('admin_post_flash_services_send_order', [ $this, 'handle_single_send' ]);
+        add_action('admin_post_flash_services_resend_order', [ $this, 'handle_resend' ]);
+    }
+
+    /** Highest re-shipment suffix tried (…-2 to …-9), same range as the status sync. */
+    public const MAX_RESEND_SUFFIX = 9;
+
+    /**
+     * Suggested number for a new send: base-2, or the next one after the currently tracked -N.
+     * Only a label – resend_with_new_number() checks the WMS for a free number.
+     */
+    public static function suggest_resend_number ( WC_Order $order, string $prefix ): string
+    {
+        $base    = $prefix . $order->get_order_number();
+        $tracked = Flash_Services_Order_Sync::get_tracked_number($order, $prefix);
+        $suffix  = 2;
+
+        if ( preg_match('/^' . preg_quote($base, '/') . '-(\d+)$/', $tracked, $m) ) {
+            $suffix = (int)$m[1] + 1;
+        }
+
+        return $base . '-' . $suffix;
+    }
+
+    /**
+     * "Odeslat znovu jako …-2" in the Flash WMS box: the original sales order cannot be used
+     * (deleted in the WMS but still returned by the API, or it has to be replaced).
+     */
+    public function handle_resend (): void
+    {
+        $order_id = isset($_GET['order_id']) ? absint(wp_unslash($_GET['order_id'])) : 0;
+
+        if ( !current_user_can('manage_woocommerce') ) {
+            wp_die(esc_html__('Nemáte oprávnění.', 'flash-services'), 403);
+        }
+
+        check_admin_referer('flash_services_resend_order_' . $order_id);
+
+        $order = wc_get_order($order_id);
+
+        if ( !$order ) {
+            wp_die(esc_html__('Objednávka nebyla nalezena.', 'flash-services'), 404);
+        }
+
+        $response = $this->resend_with_new_number($order_id);
+
+        set_transient(self::NOTICE_TRANSIENT . get_current_user_id(), [ [
+            'number'  => $order->get_order_number(),
+            'ok'      => 'Success' === ( $response['result'] ?? '' ),
+            'message' => (string)( $response['message'] ?? '' ),
+        ] ], 10 * MINUTE_IN_SECONDS);
+
+        wp_safe_redirect(add_query_arg('flash_wms_orders', 1, $order->get_edit_order_url()));
+        exit;
+    }
+
+    /**
+     * Sends the order again under the first free number base-2 … base-9 (current order data,
+     * bundle split included) and makes the status sync follow that number.
+     *
+     * @return array{result:string, message:string}
+     */
+    public function resend_with_new_number ( $order_id ): array
+    {
+        $order = wc_get_order($order_id);
+
+        if ( !$order ) {
+            return [ 'result' => 'Error', 'message' => __('Objednávka nebyla nalezena.', 'flash-services') ];
+        }
+
+        $base    = $this->prefix . $order->get_order_number();
+        $tracked = Flash_Services_Order_Sync::get_tracked_number($order, $this->prefix);
+        $start   = 2;
+
+        if ( preg_match('/^' . preg_quote($base, '/') . '-(\d+)$/', $tracked, $m) ) {
+            $start = (int)$m[1] + 1;
+        }
+
+        $number = '';
+
+        for ( $suffix = $start; $suffix <= self::MAX_RESEND_SUFFIX; $suffix++ ) {
+            $candidate = $base . '-' . $suffix;
+
+            if ( $this->remote_order_exists($candidate) ) {
+                continue; // Used already (also deleted ones the API still returns).
+            }
+
+            if ( 404 !== $this->get_last_status_code() ) {
+                return [ 'result' => 'Error', 'message' => $this->get_error_status() ];
+            }
+
+            $number = $candidate;
+            break;
+        }
+
+        if ( '' === $number ) {
+            return [
+                'result'  => 'Error',
+                'message' => sprintf(__('Všechna čísla %1$s-%2$d až -%3$d už ve WMS existují.', 'flash-services'), $base, $start, self::MAX_RESEND_SUFFIX),
+            ];
+        }
+
+        $previous = $tracked;
+        $result   = $this->send_data_api($order_id, $number, true);
+
+        if ( 'Success' !== ( $result['result'] ?? '' ) ) {
+            return $result;
+        }
+
+        $order = wc_get_order($order_id);
+        $order->update_meta_data(Flash_Services_Order_Sync::META_WMS_NUMBER, $number);
+        $order->delete_meta_data(Flash_Services_Order_Sync::META_WMS_STATUS);
+        $order->delete_meta_data(Flash_Services_Order_Sync::META_WMS_SHIPPING_STATUS);
+        $order->delete_meta_data(Flash_Services_Order_Sync::META_SYNC_ERROR);
+        $order->delete_meta_data(Flash_Services_Order_Sync::META_FINAL_NUMBER);
+        $order->save_meta_data();
+        $order->add_order_note(sprintf(
+            'WMS: objednávka odeslána znovu jako %1$s (dříve %2$s). Stavy se teď načítají z %1$s. Původní výdejku %2$s ve WMS stornujte, pokud tam ještě je.',
+            $number,
+            $previous
+        ));
+
+        return [
+            'result'  => 'Success',
+            'message' => sprintf(__('Odesláno znovu jako %s.', 'flash-services'), $number),
+        ];
     }
 
     /**
@@ -159,7 +284,7 @@ class Flash_Services_Order extends Flash_Services_Connector
      *
      * @return array{result:string, message:string, temporary?:bool}
      */
-    public function send_data_api ( $order_id )
+    public function send_data_api ( $order_id, string $number_override = '', bool $force = false )
     {
         $order = wc_get_order($order_id);
 
@@ -170,7 +295,7 @@ class Flash_Services_Order extends Flash_Services_Connector
             ];
         }
 
-        if ( '' !== (string)$order->get_meta(self::META_SENT, true) ) {
+        if ( !$force && '' !== (string)$order->get_meta(self::META_SENT, true) ) {
             return [
                     'result'  => 'Success',
                     'message' => __('Objednávka už byla odeslána do WMS.', 'flash-services'),
@@ -194,6 +319,10 @@ class Flash_Services_Order extends Flash_Services_Connector
 
             if ( is_array($parms) && isset($parms['result']) && $parms['result'] === 'Error' ) {
                 return $parms;
+            }
+
+            if ( '' !== $number_override ) {
+                $parms['number'] = $number_override;
             }
 
             $number   = (string)$parms['number'];
@@ -847,11 +976,13 @@ class Flash_Services_Order extends Flash_Services_Connector
                 continue;
             }
 
+            $number   = Flash_Services_Order_Sync::get_tracked_number($order, $this->prefix);
+            $override = $number !== $this->prefix . $order->get_order_number() ? $number : '';
+
             if ( '' !== (string)$order->get_meta(self::META_SENT, true) ) {
-                $number = $this->prefix . $order->get_order_number();
 
                 if ( $this->remote_order_exists($number) ) {
-                    $results[] = [ 'number' => $order->get_order_number(), 'ok' => true, 'message' => __('už ve WMS je.', 'flash-services') ];
+                    $results[] = [ 'number' => $order->get_order_number(), 'ok' => true, 'message' => sprintf(__('výdejka %s už ve WMS je. Pokud ve WMS chybí, použijte v objednávce „Odeslat znovu jako …“.', 'flash-services'), $number) ];
                     continue;
                 }
 
@@ -865,7 +996,7 @@ class Flash_Services_Order extends Flash_Services_Connector
                 $order->save_meta_data();
             }
 
-            $response  = $this->send_data_api($order_id);
+            $response  = $this->send_data_api($order_id, $override);
             $results[] = [
                 'number'  => $order->get_order_number(),
                 'ok'      => 'Success' === ( $response['result'] ?? '' ),

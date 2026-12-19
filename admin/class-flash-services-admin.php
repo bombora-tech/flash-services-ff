@@ -157,6 +157,34 @@ class Flash_Services_Admin
 
             echo '<a class="button button-small" href="' . esc_url( $url ) . '">'
                  . esc_html__( 'Načíst stav ze skladu', 'flash-services' ) . '</a></p>';
+
+            if ( $is_sent && current_user_can( 'manage_woocommerce' ) ) {
+                $resend_prefix = (string) get_option( 'flash_shipping_order_prefix', '' );
+                $resend_number = Flash_Services_Order::suggest_resend_number( $order, $resend_prefix );
+                $resend_from   = Flash_Services_Order_Sync::get_tracked_number( $order, $resend_prefix );
+                $resend_url    = wp_nonce_url(
+                    admin_url( 'admin-post.php?action=flash_services_resend_order&order_id=' . $order->get_id() ),
+                    'flash_services_resend_order_' . $order->get_id()
+                );
+                $confirm = sprintf(
+                    /* translators: 1: new WMS number, 2: current WMS number */
+                    __( 'Odeslat objednávku do WMS znovu jako %1$s (nebo další volné číslo)? Původní výdejku %2$s musí být ve WMS smazaná nebo stornovaná, jinak se zboží vyskladní dvakrát.', 'flash-services' ),
+                    $resend_number,
+                    $resend_from
+                );
+
+                echo '<details class="fs-order-box__more"><summary>' . esc_html__( 'Výdejka ve WMS chybí nebo je špatně?', 'flash-services' ) . '</summary>';
+                echo '<p class="description">' . esc_html(
+                    sprintf(
+                        /* translators: %s: current WMS number */
+                        __( 'Když jste výdejku %s ve WMS smazali, API ji může vracet dál a pod stejným číslem ji nejde poslat znovu. Pošlete objednávku pod novým číslem – s aktuálními položkami a rozdělením balení.', 'flash-services' ),
+                        $resend_from
+                    )
+                ) . '</p>';
+                echo '<p><a class="button button-small" href="' . esc_url( $resend_url ) . '" onclick="return window.confirm(' . esc_attr( wp_json_encode( $confirm ) ) . ');">'
+                     . esc_html( sprintf( __( 'Odeslat znovu jako %s', 'flash-services' ), $resend_number ) ) . '</a></p>';
+                echo '</details>';
+            }
         }
 
         $prefix         = (string) get_option( 'flash_shipping_order_prefix', '' );
