@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.8.0
+Stable tag: 1.8.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -178,6 +178,10 @@ Token je nutný i při přepnutí repozitáře na soukromý:
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.8.1 =
+* Kontrola stavů každých 15 minut už neukládá objednávky, u kterých se ve WMS nic nezměnilo. Dřív do každé zapsala čas kontroly, WooCommerce tak pokaždé odeslal webhook „objednávka aktualizována“ pro všechny otevřené objednávky (65–86 najednou), Eurofaktura je začala odmítat (HTTP 404) a WooCommerce webhook vypnul.
+* Čas poslední kontroly („Načteno“ v rámečku Flash WMS) se ukládá mimo objednávku.
 
 = 1.8.0 =
 * Jedno číslo objednávky všude: objednávky očíslované v Bombora → Číslování objednávek jdou do WMS přesně pod svým číslem, bez prefixu. Platí i pro opětovné odeslání (-2, -3) a načítání stavů.

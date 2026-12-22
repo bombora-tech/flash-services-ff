@@ -100,7 +100,7 @@ class Flash_Services_Admin
     private function render_wms_sync_status( WC_Order $order ): void {
         $wms_status      = (string) $order->get_meta( Flash_Services_Order_Sync::META_WMS_STATUS, true );
         $shipping_status = (string) $order->get_meta( Flash_Services_Order_Sync::META_WMS_SHIPPING_STATUS, true );
-        $synced_at       = (int) $order->get_meta( Flash_Services_Order_Sync::META_SYNCED_AT, true );
+        $synced_at       = Flash_Services_Order_Sync::get_synced_at( $order );
         $sync_error      = (string) $order->get_meta( Flash_Services_Order_Sync::META_SYNC_ERROR, true );
         $result          = isset( $_GET['flash_sync_result'] ) ? sanitize_key( wp_unslash( $_GET['flash_sync_result'] ) ) : '';
         $is_sent         = '' !== (string) $order->get_meta( Flash_Services_Order::META_SENT, true );

@@ -38,6 +38,8 @@ Ověření po úpravách pluginu. Nejlépe na stagingu se zapnutým Dev režimem
 - [ ] Objednávka u detailu → „Synchronizovat z WMS“ → stav a čas synchronizace v rámečku Flash WMS.
 - [ ] `Flash WMS > Nastavení` → „Synchronizovat všechny teď“ → „Poslední běh“ se aktualizuje.
 
+- [ ] Druhá synchronizace beze změny ve WMS: „Naposledy upraveno“ u objednávky se nezmění a v logu `webhooks-delivery` nepřibude `order.updated`.
+
 ## Logy
 
 - [ ] Chyba API je v `WooCommerce > Stav > Protokoly`, zdroj `flash-services`, včetně HTTP kódu a hlášky WMS; nejsou tam tokeny.
