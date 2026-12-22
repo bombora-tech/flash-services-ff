@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.6.3
+Stable tag: 1.7.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -178,6 +178,15 @@ Token je nutný i při přepnutí repozitáře na soukromý:
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.7.0 =
+* Objednávka se do WMS odešle hned po přechodu do „Zpracovává se“, bez čekání na frontu WooCommerce. Fronta zůstává jako druhý pokus.
+* Pojistka proti neodeslání: každých 5 minut (WP-Cron) nebo při návštěvě webu, když cron neběží, plugin najde objednávky „Zpracovává se“, které ve WMS nejsou, a odešle je. Nezávisí na frontě. Platí pro objednávky z posledních 14 dnů.
+* Zaseknutá úloha jiného pluginu už frontu nezablokuje: po 10 minutách se označí jako neúspěšná a fronta pokračuje i bez cronu.
+* E-mail, když objednávka není ve skladu déle než 15 minut nebo když výdejka odeslané objednávky ve WMS chybí. Opakuje se po 6 hodinách, dokud se problém nevyřeší.
+* Číslo výdejky se ukládá k objednávce při odeslání. Změna předpony v nastavení tak už nerozbije načítání stavů; u dříve odeslaných objednávek (např. CZ80912) si plugin číslo dohledá v poznámkách.
+* Přehled: seznam objednávek s chybou a důvodem, objednávky čekající přes 15 minut, varování při zpožděné frontě.
+* „Zkontrolovat teď“ proběhne ihned, ne přes frontu. Kontrola stavů hlídá čas po menších dávkách a po přerušení neblokuje další běhy 15 minut, ale jen 4.
 
 = 1.6.3 =
 * Poznámka zákazníka se do WMS už neposílá (je pro e-shop, ne pro sklad). Objednávky s dlouhou poznámkou tak Stocki neodmítne.

@@ -11,7 +11,8 @@ Ověření po úpravách pluginu. Nejlépe na stagingu se zapnutým Dev režimem
 ## Odeslání objednávky
 
 - [ ] Nová objednávka s jednoduchým produktem → stav Zpracovává se.
-- [ ] V `WooCommerce > Stav > Naplánované akce` je akce `flash_services_send_order` (proběhne do minuty).
+- [ ] Objednávka je ve WMS hned po odeslání stránky; akce `flash_services_send_order` (o 2 minuty později) už nic neodešle.
+- [ ] Pojistka: zablokovaná fronta a neodeslaná objednávka starší než 4 minuty → `wp cron event run flash_services_guard` ji odešle.
 - [ ] V poznámkách objednávky je „WMS: objednávka odeslána (výdejka …)“, rámeček Flash WMS ukazuje „Odesláno do WMS: ano“.
 - [ ] Výpadek WMS (např. špatná adresa API / vypnutý demo server): poznámka „odeslání se nezdařilo (pokus 1/6) … Další pokus v …“ a naplánovaný další pokus.
 - [ ] Chyba v datech (doprava bez mapování): poznámka „objednávka NEBYLA odeslána“, e-mail na adresu z nastavení, žádné další pokusy.

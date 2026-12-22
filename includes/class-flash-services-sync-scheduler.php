@@ -18,7 +18,9 @@ class Flash_Services_Sync_Scheduler
     public const LAST_RUN      = 'flash_services_last_auto_sync';
 
     private const INTERVAL    = 15 * MINUTE_IN_SECONDS;
-    private const BATCH_SIZE  = 20;
+    /** Small batches, so the time budget is checked often even when the WMS answers slowly. */
+    private const BATCH_SIZE  = 5;
+    private const LOCK_TIME   = 4 * MINUTE_IN_SECONDS;
     private const TIME_BUDGET = 45;
 
     /**
@@ -63,11 +65,13 @@ class Flash_Services_Sync_Scheduler
     }
 
     /**
-     * One-off run started from the settings ("Synchronizovat všechny teď"); ignores the on/off setting.
+     * One-off run started by the "Zkontrolovat teď" button or by the guard; ignores the on/off setting.
+     *
+     * @return bool False when another run is in progress.
      */
-    public function run_manual (): void
+    public function run_manual (): bool
     {
-        $this->run_pages('', 1);
+        return $this->run_pages('', 1);
     }
 
     /**
@@ -78,18 +82,27 @@ class Flash_Services_Sync_Scheduler
         $this->run_pages(sanitize_key((string)$run_id), max(1, (int)$page));
     }
 
-    private function run_pages ( string $run_id, int $page ): void
+    private function run_pages ( string $run_id, int $page ): bool
     {
         if ( get_transient(self::LOCK) ) {
-            return;
+            return false;
         }
 
-        set_transient(self::LOCK, 1, 15 * MINUTE_IN_SECONDS);
+        set_transient(self::LOCK, 1, self::LOCK_TIME);
 
         $started   = microtime(true);
         $processed = 0;
         $failed    = 0;
+        $errors    = [];
         $continue  = false;
+        $previous  = get_option(self::LAST_RUN, []);
+
+        // Later parts of a long run add to the totals of the first part.
+        if ( $page > 1 && is_array($previous) && empty($previous['finished']) ) {
+            $processed = (int)( $previous['processed'] ?? 0 );
+            $failed    = (int)( $previous['failed'] ?? 0 );
+            $errors    = (array)( $previous['errors'] ?? [] );
+        }
 
         try {
             if ( !class_exists('Flash_Services_Order_Sync') ) {
@@ -102,6 +115,12 @@ class Flash_Services_Sync_Scheduler
                 $result     = $sync->sync_batch(self::BATCH_SIZE, $page, $run_id);
                 $processed += count($result['processed'] ?? []);
                 $failed    += count($result['failed'] ?? []);
+                $errors     = array_merge($errors, $result['failed'] ?? []);
+
+                // The WMS does not answer at all: stop, the next run tries again.
+                if ( !empty($result['failed']) && empty($result['processed']) && 0 === $sync->get_last_status_code() ) {
+                    break;
+                }
 
                 if ( !empty($result['error']) || empty($result['has_more']) ) {
                     break;
@@ -129,9 +148,12 @@ class Flash_Services_Sync_Scheduler
                 'time'      => time(),
                 'processed' => $processed,
                 'failed'    => $failed,
+                'errors'    => array_slice($errors, 0, 50),
                 'finished'  => !$continue,
             ],
             false
         );
+
+        return true;
     }
 }

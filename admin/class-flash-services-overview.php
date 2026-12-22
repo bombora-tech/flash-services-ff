@@ -166,6 +166,14 @@ class Flash_Services_Overview
     {
         $pending = self::count_pending_sends();
         $failed  = self::get_failed_orders();
+        $overdue = Flash_Services_Guard::get_overdue_orders();
+
+        // Waiting too long is a problem even when no attempt has failed yet.
+        foreach ( $overdue as $order ) {
+            if ( !in_array($order->get_id(), array_map(static function ( $o ) { return $o->get_id(); }, $failed), true) ) {
+                $failed[] = $order;
+            }
+        }
 
         $state = empty($failed)
             ? [ 'ok', __('Bez chyb', 'flash-services') ]
@@ -176,7 +184,7 @@ class Flash_Services_Overview
         self::row(__('Čeká ve frontě', 'flash-services'), esc_html((string)$pending));
 
         if ( empty($failed) ) {
-            echo '<p class="fs-muted">' . esc_html__('Všechny objednávky ve stavu Zpracovává se odešly do skladu, nebo čekají na další pokus.', 'flash-services') . '</p>';
+            echo '<p class="fs-muted">' . esc_html__('Všechny objednávky ve stavu Zpracovává se jsou odeslané do skladu, nebo se právě odesílají.', 'flash-services') . '</p>';
         } else {
             echo '<p class="fs-card__subtitle">' . esc_html__('Neodeslané objednávky', 'flash-services') . '</p><ul class="fs-list">';
 
@@ -185,11 +193,23 @@ class Flash_Services_Overview
                     '<li><a href="%1$s">#%2$s</a> <span class="fs-muted">%3$s</span></li>',
                     esc_url($order->get_edit_order_url()),
                     esc_html($order->get_order_number()),
-                    esc_html(wp_trim_words((string)$order->get_meta(Flash_Services_Order::META_SEND_ERROR, true), 12))
+                    esc_html(wp_trim_words((string)$order->get_meta(Flash_Services_Order::META_SEND_ERROR, true) ?: __('Čeká déle než 15 minut, plugin ji odešle při další kontrole.', 'flash-services'), 12))
                 );
             }
 
             echo '</ul><p class="fs-muted">' . esc_html__('Po opravě: Objednávky → označit → Hromadné akce → Odeslat do WMS.', 'flash-services') . '</p>';
+        }
+
+        $last_guard = (int)get_option(Flash_Services_Guard::LAST_CHECK, 0);
+
+        self::row(
+            __('Pojistka proti neodeslání', 'flash-services'),
+            $last_guard ? esc_html(sprintf(__('poslední kontrola %s', 'flash-services'), wp_date('j. n. Y H:i', $last_guard))) : esc_html__('zatím neproběhla', 'flash-services')
+        );
+
+        if ( Flash_Services_Guard::is_queue_delayed() ) {
+            echo '<p><span class="fs-pill fs-pill--warn">' . esc_html__('Fronta webu má zpoždění', 'flash-services') . '</span> <span class="fs-muted">'
+                 . esc_html__('Úlohy na pozadí čekají déle než 30 minut. Objednávky se odesílají i tak, ale zkontrolujte cron na hostingu.', 'flash-services') . '</span></p>';
         }
 
         self::card_close(
@@ -204,11 +224,13 @@ class Flash_Services_Overview
         $last_run = get_option('flash_services_last_auto_sync', []);
         $next     = function_exists('as_next_scheduled_action') ? as_next_scheduled_action('flash_services_sync_orders', null, 'flash-services') : false;
 
+        $errors   = is_array($last_run) ? (array)( $last_run['errors'] ?? [] ) : [];
+
         self::card_open(
             __('Stavy objednávek', 'flash-services'),
             'dashicons-update',
-            $enabled ? 'ok' : 'neutral',
-            $enabled ? __('Automaticky', 'flash-services') : __('Vypnuto', 'flash-services')
+            $errors ? 'warn' : ( $enabled ? 'ok' : 'neutral' ),
+            $errors ? sprintf(__('Chyby: %d', 'flash-services'), count($errors)) : ( $enabled ? __('Automaticky', 'flash-services') : __('Vypnuto', 'flash-services') )
         );
 
         if ( is_array($last_run) && !empty($last_run['time']) ) {
@@ -221,6 +243,8 @@ class Flash_Services_Overview
         if ( $enabled && is_int($next) ) {
             self::row(__('Další kontrola', 'flash-services'), esc_html(wp_date('H:i', $next)));
         }
+
+        self::render_sync_errors($errors);
 
         self::card_close(
             '<a class="button" href="' . esc_url(wp_nonce_url(admin_url('admin-post.php?action=flash_services_sync_all_now'), 'flash_services_sync_all_now')) . '">' . esc_html__('Zkontrolovat teď', 'flash-services') . '</a>'
@@ -397,9 +421,59 @@ class Flash_Services_Overview
             echo '<div class="notice notice-error inline"><p>' . esc_html__('Spojení s WMS se nepodařilo – podrobnosti jsou v kartě Připojení.', 'flash-services') . '</p></div>';
         }
 
-        if ( 'queued' === $sync ) {
-            echo '<div class="notice notice-success inline"><p>' . esc_html__('Kontrola stavů všech rozpracovaných objednávek běží na pozadí, hotovo bývá do minuty.', 'flash-services') . '</p></div>';
+        self::render_sync_notice($sync);
+    }
+
+    /**
+     * Result of the "Zkontrolovat teď" button.
+     */
+    public static function render_sync_notice ( string $result ): void
+    {
+        if ( 'busy' === $result ) {
+            echo '<div class="notice notice-warning inline"><p>' . esc_html__('Kontrola stavů právě běží. Zkuste to znovu za pár minut.', 'flash-services') . '</p></div>';
+        } elseif ( 'done' === $result ) {
+            $last_run = get_option('flash_services_last_auto_sync', []);
+
+            echo '<div class="notice notice-success inline"><p>' . esc_html(
+                is_array($last_run) && empty($last_run['finished'])
+                    ? __('Zkontrolována první část objednávek, zbytek se dokončí na pozadí.', 'flash-services')
+                    : __('Stavy objednávek jsou zkontrolované.', 'flash-services')
+            ) . '</p></div>';
         }
+    }
+
+    /**
+     * Orders whose status could not be read in the last check, with the reason.
+     */
+    private static function render_sync_errors ( array $errors ): void
+    {
+        if ( empty($errors) ) {
+            return;
+        }
+
+        echo '<details class="fs-details" open><summary>' . esc_html(sprintf(__('Objednávky s chybou (%d)', 'flash-services'), count($errors))) . '</summary><ul class="fs-list">';
+
+        foreach ( $errors as $error ) {
+            $order = wc_get_order((int)( $error['order_id'] ?? 0 ));
+
+            if ( !$order ) {
+                continue;
+            }
+
+            printf(
+                '<li><a href="%1$s">#%2$s</a> (%3$s) <span class="fs-muted">%4$s</span></li>',
+                esc_url($order->get_edit_order_url()),
+                esc_html($order->get_order_number()),
+                esc_html(wc_get_order_status_name($order->get_status())),
+                esc_html(
+                    !empty($error['missing'])
+                        ? sprintf(__('Výdejka %s ve WMS není.', 'flash-services'), (string)( $error['order_number'] ?? '' ))
+                        : (string)( $error['message'] ?? '' )
+                )
+            );
+        }
+
+        echo '</ul></details>';
     }
 
     // ------------------------------------------------------------------
