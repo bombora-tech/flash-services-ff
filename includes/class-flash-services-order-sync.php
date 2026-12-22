@@ -311,7 +311,33 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
      */
     private function get_base_number ( WC_Order $order ): string
     {
-        return $this->prefix . $order->get_order_number();
+        return self::get_wms_base_number($order, $this->prefix);
+    }
+
+    /**
+     * WMS number of the original order. Orders numbered by Bombora Manager (unique across shops)
+     * go to the WMS under exactly that number; the prefix is only for older orders, which use their ID.
+     */
+    public static function get_wms_base_number ( WC_Order $order, string $prefix ): string
+    {
+        $number = (string)$order->get_order_number();
+
+        if ( '' === $prefix ) {
+            return $number;
+        }
+
+        $own = is_callable([ '\\Bombora\\Manager\\Order_Numbers', 'own_number' ])
+            ? \Bombora\Manager\Order_Numbers::own_number($order)
+            : (string)$order->get_meta('_bombora_order_number', true);
+
+        if ( '' === $own || $own !== $number ) {
+            return $prefix . $number;
+        }
+
+        // Already sent as prefix + new number (before 1.8.0): keep that series, incl. "-2".
+        $saved = trim((string)$order->get_meta(self::META_WMS_NUMBER, true));
+
+        return preg_match('/^' . preg_quote($prefix . $number, '/') . '(-\d+)?$/', $saved) ? $prefix . $number : $number;
     }
 
     /**
@@ -321,7 +347,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     {
         $saved = trim((string)$order->get_meta(self::META_WMS_NUMBER, true));
 
-        return '' !== $saved ? $saved : $prefix . $order->get_order_number();
+        return '' !== $saved ? $saved : self::get_wms_base_number($order, $prefix);
     }
 
     /**
@@ -496,7 +522,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
                 'info',
                 'Unmapped WMS delivery status.',
                 [
-                    'order_number'    => $this->prefix . $order->get_order_number(),
+                    'order_number'    => $this->get_base_number($order),
                     'status'          => $status,
                     'shipping_status' => $shipping_status,
                 ]
@@ -521,7 +547,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
                 'warning',
                 'Target order status is not registered, status left unchanged.',
                 [
-                    'order_number' => $this->prefix . $order->get_order_number(),
+                    'order_number' => $this->get_base_number($order),
                     'target'       => 'wc-' . $target,
                 ]
             );

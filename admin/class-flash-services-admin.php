@@ -188,7 +188,7 @@ class Flash_Services_Admin
         }
 
         $prefix         = (string) get_option( 'flash_shipping_order_prefix', '' );
-        $base_number    = $prefix . $order->get_order_number();
+        $base_number    = Flash_Services_Order_Sync::get_wms_base_number( $order, $prefix );
         $tracked_number = Flash_Services_Order_Sync::get_tracked_number( $order, $prefix );
         $is_custom      = $tracked_number !== $base_number;
 
@@ -265,7 +265,7 @@ class Flash_Services_Admin
         }
 
         $prefix      = (string) get_option( 'flash_shipping_order_prefix', '' );
-        $base_number = $prefix . $order->get_order_number();
+        $base_number = Flash_Services_Order_Sync::get_wms_base_number( $order, $prefix );
         $new_number  = sanitize_text_field( wp_unslash( $_POST['flash_wms_number'] ) );
         $old_number  = Flash_Services_Order_Sync::get_tracked_number( $order, $prefix );
 
