@@ -115,8 +115,10 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
 
             if ( 'failed' === $result['result'] ) {
                 $failed[] = [
+                    'order_id'     => $order->get_id(),
                     'order_number' => $result['order_number'],
                     'message'      => $result['message'],
+                    'missing'      => 404 === $this->get_last_status_code(),
                 ];
 
                 continue;
@@ -169,9 +171,26 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
 
         $remote_data = $this->fetch_remote_order_by_number($order_number);
 
+        // Orders sent before the prefix changed in the settings (e.g. "CZ80912" vs. "80912").
+        if ( !$remote_data && 404 === $this->get_last_status_code() ) {
+            $not_found_message = $this->get_error_status();
+            $sent_number       = $this->get_sent_number_from_notes($order);
+
+            if ( '' !== $sent_number && $sent_number !== $order_number ) {
+                $remote_data = $this->fetch_remote_order_by_number($sent_number);
+            }
+
+            if ( $remote_data ) {
+                $order->add_order_note(sprintf('WMS: stavy se načítají z výdejky %1$s (pod číslem %2$s ve WMS není).', $sent_number, $order_number));
+                $order->update_meta_data(self::META_WMS_NUMBER, $sent_number);
+                $order_number           = $sent_number;
+                $result['order_number'] = $sent_number;
+            }
+        }
+
         if ( !$remote_data ) {
             $result['result']  = 'failed';
-            $result['message'] = $this->get_error_status() ?: 'Remote order was not found.';
+            $result['message'] = $this->get_error_status() ?: ( $not_found_message ?? 'Remote order was not found.' );
 
             $order->update_meta_data(self::META_SYNC_ERROR, $result['message']);
             $order->update_meta_data(self::META_SYNCED_AT, time());
@@ -266,6 +285,25 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
 
         $order->update_meta_data(self::META_FINAL_NUMBER, $number);
         $order->save_meta_data();
+    }
+
+    /**
+     * Number the order was last sent under, read from the note written after sending.
+     */
+    private function get_sent_number_from_notes ( WC_Order $order ): string
+    {
+        if ( !function_exists('wc_get_order_notes') ) {
+            return '';
+        }
+
+        // Newest first.
+        foreach ( wc_get_order_notes([ 'order_id' => $order->get_id(), 'type' => 'internal' ]) as $note ) {
+            if ( preg_match('/WMS: objednávka odeslána (?:znovu jako |\(výdejka )([A-Za-z0-9_-]+)/u', (string)$note->content, $matches) ) {
+                return $matches[1];
+            }
+        }
+
+        return '';
     }
 
     /**

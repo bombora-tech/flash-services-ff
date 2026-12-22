@@ -31,6 +31,9 @@ class Flash_Services_Order extends Flash_Services_Connector
     private $bundle_items;
     private $pickup_external_id_resolver;
 
+    /** Orders to send right after the response of this request. */
+    private $direct_order_ids = [];
+
     /** Notes about bundles sent as single items, added to the order after a successful send. */
     private $last_bundle_notes = [];
 
@@ -228,7 +231,46 @@ class Flash_Services_Order extends Flash_Services_Connector
             return;
         }
 
-        as_enqueue_async_action(self::SEND_HOOK, [ (int)$order_id, 1 ], self::GROUP);
+        if ( !Flash_Services_Guard::can_finish_request() || !function_exists('as_schedule_single_action') ) {
+            as_enqueue_async_action(self::SEND_HOOK, [ (int)$order_id, 1 ], self::GROUP);
+
+            return;
+        }
+
+        // Sent right after this request, without the queue. The queued job is only the second
+        // attempt: it does nothing when the order is already in the WMS.
+        as_schedule_single_action(time() + 2 * MINUTE_IN_SECONDS, self::SEND_HOOK, [ (int)$order_id, 1 ], self::GROUP);
+
+        if ( empty($this->direct_order_ids) ) {
+            add_action('shutdown', [ $this, 'send_direct_orders' ], PHP_INT_MAX - 1);
+        }
+
+        $this->direct_order_ids[(int)$order_id] = (int)$order_id;
+    }
+
+    /**
+     * Sends orders that reached "Zpracovává se" in this request, after the customer got the response.
+     * Failures are left to the queued job, which also writes the notes, and to the guard.
+     */
+    public function send_direct_orders (): void
+    {
+        $order_ids              = $this->direct_order_ids;
+        $this->direct_order_ids = [];
+
+        Flash_Services_Guard::finish_request();
+
+        foreach ( $order_ids as $order_id ) {
+            try {
+                $order = wc_get_order($order_id);
+
+                // The status may have changed again later in the same request.
+                if ( $order && $order->has_status('processing') ) {
+                    $this->send_data_api($order_id);
+                }
+            } catch ( Throwable $e ) {
+                $this->log('error', 'Direct order send failed.', [ 'order_id' => $order_id, 'error_message' => $e->getMessage() ]);
+            }
+        }
     }
 
     /**
@@ -332,7 +374,7 @@ class Flash_Services_Order extends Flash_Services_Connector
             $is_2xx      = $status_code >= 200 && $status_code < 300;
 
             if ( $is_2xx && 'Error' !== ( is_array($response) ? ( $response['result'] ?? '' ) : '' ) ) {
-                $this->mark_sent($order, sprintf('WMS: objednávka odeslána (výdejka %s).', $number));
+                $this->mark_sent($order, $number, sprintf('WMS: objednávka odeslána (výdejka %s).', $number));
 
                 foreach ( $this->last_bundle_notes as $bundle_note ) {
                     $order->add_order_note($bundle_note);
@@ -350,7 +392,7 @@ class Flash_Services_Order extends Flash_Services_Connector
 
             // Duplicate: the sales order is already in the WMS (e.g. sent before a timeout).
             if ( 409 === $status_code && $this->remote_order_exists($number) ) {
-                $this->mark_sent($order, sprintf('WMS: výdejka %s už ve WMS existuje, objednávka označena jako odeslaná.', $number));
+                $this->mark_sent($order, $number, sprintf('WMS: výdejka %s už ve WMS existuje, objednávka označena jako odeslaná.', $number));
 
                 return [
                         'result'  => 'Success',
@@ -360,7 +402,7 @@ class Flash_Services_Order extends Flash_Services_Connector
 
             // A timeout may still have created the order in the WMS – check before retrying.
             if ( 0 === $status_code && $this->remote_order_exists($number) ) {
-                $this->mark_sent($order, sprintf('WMS: výdejka %s ve WMS je (odpověď nedorazila včas).', $number));
+                $this->mark_sent($order, $number, sprintf('WMS: výdejka %s ve WMS je (odpověď nedorazila včas).', $number));
 
                 return [
                         'result'  => 'Success',
@@ -384,9 +426,11 @@ class Flash_Services_Order extends Flash_Services_Connector
         }
     }
 
-    private function mark_sent ( WC_Order $order, string $note ): void
+    private function mark_sent ( WC_Order $order, string $number, string $note ): void
     {
         $order->update_meta_data(self::META_SENT, true);
+        // The number is kept with the order: the prefix in the settings may change later.
+        $order->update_meta_data(Flash_Services_Order_Sync::META_WMS_NUMBER, $number);
         $order->delete_meta_data(self::META_SEND_ERROR);
         $order->save_meta_data();
         $order->add_order_note($note);

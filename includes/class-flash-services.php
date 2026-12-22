@@ -100,6 +100,8 @@ class Flash_Services
         $this->loader->add_action(Flash_Services_Sync_Scheduler::CONTINUE_HOOK, $scheduler, 'run_continue', 10, 2);
         $this->loader->add_action(Flash_Services_Sync_Scheduler::MANUAL_HOOK, $scheduler, 'run_manual');
 
+        ( new Flash_Services_Guard() )->register();
+
         // Re-opening a delivered / returned order (e.g. for a re-shipment) closes its current WMS number.
         add_action(
             'woocommerce_order_status_changed',
@@ -160,6 +162,7 @@ class Flash_Services
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-order.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-order-sync.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-sync-scheduler.php';
+        require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-guard.php';
 
         if ( is_admin() ) {
             require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-products.php';

@@ -208,7 +208,7 @@ class Flash_Services_Admin
     }
 
     /**
-     * Queues one full status synchronization of all open orders (runs within about a minute).
+     * Checks the status of all open orders right away, without the background queue.
      */
     public function handle_sync_all_now(): void {
         if ( ! current_user_can( 'manage_woocommerce' ) ) {
@@ -217,18 +217,7 @@ class Flash_Services_Admin
 
         check_admin_referer( 'flash_services_sync_all_now' );
 
-        $result = 'unavailable';
-
-        if ( function_exists( 'as_enqueue_async_action' ) ) {
-            $pending = function_exists( 'as_has_scheduled_action' )
-                && as_has_scheduled_action( Flash_Services_Sync_Scheduler::MANUAL_HOOK, null, Flash_Services_Sync_Scheduler::GROUP );
-
-            if ( ! $pending ) {
-                as_enqueue_async_action( Flash_Services_Sync_Scheduler::MANUAL_HOOK, [], Flash_Services_Sync_Scheduler::GROUP );
-            }
-
-            $result = 'queued';
-        }
+        $result = ( new Flash_Services_Sync_Scheduler() )->run_manual() ? 'done' : 'busy';
 
         $back = wp_get_referer() ?: admin_url( 'admin.php?page=flash-wms&section=sync' );
 
@@ -246,11 +235,7 @@ class Flash_Services_Admin
 
         echo '<tr valign="top"><th scope="row" class="titledesc">' . esc_html( $title ) . '</th><td class="forminp">';
 
-        if ( 'queued' === $result ) {
-            echo '<div class="notice notice-success inline"><p>' . esc_html__( 'Kontrola stavů běží na pozadí, hotovo bývá do minuty. Výsledek uvidíte po obnovení stránky.', 'flash-services' ) . '</p></div>';
-        } elseif ( 'unavailable' === $result ) {
-            echo '<div class="notice notice-error inline"><p>' . esc_html__( 'Plánovač akcí WooCommerce není k dispozici.', 'flash-services' ) . '</p></div>';
-        }
+        Flash_Services_Overview::render_sync_notice( $result );
 
         echo '<a class="button" href="' . esc_url( $url ) . '">' . esc_html__( 'Zkontrolovat všechny objednávky teď', 'flash-services' ) . '</a>';
         echo '<p class="description">' . esc_html__( 'Nemusíte čekat na další automatickou kontrolu. Funguje i při vypnutém automatickém režimu.', 'flash-services' ) . '</p>';
