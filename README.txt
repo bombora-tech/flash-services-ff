@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.7.0
+Stable tag: 1.8.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -56,7 +56,7 @@ Zapnutý: demo API Stockisimo. Vypnutý: produkční API.
 
 = Prefix objednávky =
 
-Přidá se před číslo objednávky odesílané do WMS.
+Přidá se jen před ID starších objednávek. Objednávka s číslem z modulu Číslování objednávek (Bombora Manager) jde do WMS přesně pod tímto číslem.
 
 = ID výdejního místa =
 
@@ -178,6 +178,10 @@ Token je nutný i při přepnutí repozitáře na soukromý:
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.8.0 =
+* Jedno číslo objednávky všude: objednávky očíslované v Bombora → Číslování objednávek jdou do WMS přesně pod svým číslem, bez prefixu. Platí i pro opětovné odeslání (-2, -3) a načítání stavů.
+* Starší objednávky (číslo = ID) mají ve WMS dál prefix. Už odeslané objednávky se sledují pod číslem, pod kterým odešly.
 
 = 1.7.0 =
 * Objednávka se do WMS odešle hned po přechodu do „Zpracovává se“, bez čekání na frontu WooCommerce. Fronta zůstává jako druhý pokus.

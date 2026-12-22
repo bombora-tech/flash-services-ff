@@ -204,7 +204,7 @@ class Flash_Services_Shipping_Tab
                 'name' => __('Prefix čísla objednávky', 'flash-services'),
                 'id'   => 'flash_shipping_order_prefix',
                 'type' => 'text',
-                'desc' => __('Přidá se před číslo objednávky ve WMS (např. CZ → CZ80739). Obvykle prázdné.', 'flash-services'),
+                'desc' => __('Jen pro starší objednávky, které mají jako číslo své ID (např. CZ → CZ80739). Objednávky očíslované v Bombora → Číslování objednávek jdou do WMS přesně pod svým číslem, bez prefixu. Prefix nemažte, dokud nejsou vyřízené všechny starší objednávky.', 'flash-services'),
             ],
             [
                 'type' => 'sectionend',

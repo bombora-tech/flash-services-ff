@@ -70,7 +70,7 @@ class Flash_Services_Order extends Flash_Services_Connector
      */
     public static function suggest_resend_number ( WC_Order $order, string $prefix ): string
     {
-        $base    = $prefix . $order->get_order_number();
+        $base    = Flash_Services_Order_Sync::get_wms_base_number($order, $prefix);
         $tracked = Flash_Services_Order_Sync::get_tracked_number($order, $prefix);
         $suffix  = 2;
 
@@ -127,7 +127,7 @@ class Flash_Services_Order extends Flash_Services_Connector
             return [ 'result' => 'Error', 'message' => __('Objednávka nebyla nalezena.', 'flash-services') ];
         }
 
-        $base    = $this->prefix . $order->get_order_number();
+        $base    = Flash_Services_Order_Sync::get_wms_base_number($order, $this->prefix);
         $tracked = Flash_Services_Order_Sync::get_tracked_number($order, $this->prefix);
         $start   = 2;
 
@@ -494,7 +494,7 @@ class Flash_Services_Order extends Flash_Services_Connector
         }
 
         $data = [
-                'number' => $this->prefix . $order->get_order_number(),
+                'number' => Flash_Services_Order_Sync::get_wms_base_number($order, $this->prefix),
         ];
 
         $data['invoice'] = [
@@ -1022,7 +1022,7 @@ class Flash_Services_Order extends Flash_Services_Connector
             }
 
             $number   = Flash_Services_Order_Sync::get_tracked_number($order, $this->prefix);
-            $override = $number !== $this->prefix . $order->get_order_number() ? $number : '';
+            $override = $number !== Flash_Services_Order_Sync::get_wms_base_number($order, $this->prefix) ? $number : '';
 
             if ( '' !== (string)$order->get_meta(self::META_SENT, true) ) {
 
