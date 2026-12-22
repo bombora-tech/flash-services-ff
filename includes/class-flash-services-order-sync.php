@@ -17,6 +17,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
 
     public const META_WMS_STATUS          = '_flash_wms_status';
     public const META_WMS_SHIPPING_STATUS = '_flash_wms_shipping_status';
+    /** Time of the last check written by versions before 1.8.1; now see SYNCED_AT_OPTION. */
     public const META_SYNCED_AT           = '_flash_wms_synced_at';
     public const META_SYNC_ERROR          = '_flash_wms_sync_error';
     /** WMS sales order number this order follows (re-shipments use e.g. "80747-2"). */
@@ -25,6 +26,13 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     public const META_FINAL_NUMBER        = '_flash_wms_final_number';
 
     private const MAX_RESHIPMENT_SUFFIX = 9;
+
+    /**
+     * Times of the last check: order ID => timestamp. Kept outside the order on purpose: any order save sends
+     * the "order updated" webhook, so a check that found nothing new must not touch the order.
+     */
+    private const SYNCED_AT_OPTION = 'flash_shipping_synced_at';
+    private const SYNCED_AT_KEEP   = 30 * DAY_IN_SECONDS;
 
     /**
      * Alternative spellings of the WMS operation status "ok" (Done).
@@ -193,8 +201,8 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             $result['message'] = $this->get_error_status() ?: ( $not_found_message ?? 'Remote order was not found.' );
 
             $order->update_meta_data(self::META_SYNC_ERROR, $result['message']);
-            $order->update_meta_data(self::META_SYNCED_AT, time());
             $order->save_meta_data();
+            self::mark_synced($order->get_id());
 
             return $result;
         }
@@ -227,7 +235,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
 
         $order->update_meta_data(self::META_WMS_STATUS, $result['wms_status']);
         $order->update_meta_data(self::META_WMS_SHIPPING_STATUS, $result['wms_shipping_status']);
-        $order->update_meta_data(self::META_SYNCED_AT, time());
+        self::mark_synced($order->get_id());
 
         if ( '' !== $reshipment_message ) {
             $order->update_meta_data(self::META_SYNC_ERROR, $reshipment_message);
@@ -259,6 +267,37 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         }
 
         return $result;
+    }
+
+    /**
+     * Remembers when the order was last checked, without saving the order.
+     */
+    private static function mark_synced ( int $order_id ): void
+    {
+        $times = get_option(self::SYNCED_AT_OPTION, []);
+        $times = is_array($times) ? $times : [];
+        $limit = time() - self::SYNCED_AT_KEEP;
+
+        $times[$order_id] = time();
+
+        update_option(
+            self::SYNCED_AT_OPTION,
+            array_filter($times, static fn( $time ) => (int)$time >= $limit),
+            false
+        );
+    }
+
+    /**
+     * Time of the last check of the order, 0 when it was not checked yet.
+     */
+    public static function get_synced_at ( WC_Order $order ): int
+    {
+        $times = get_option(self::SYNCED_AT_OPTION, []);
+
+        return max(
+            is_array($times) ? (int)( $times[$order->get_id()] ?? 0 ) : 0,
+            (int)$order->get_meta(self::META_SYNCED_AT, true)
+        );
     }
 
     /**
