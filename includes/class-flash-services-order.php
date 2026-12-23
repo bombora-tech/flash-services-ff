@@ -37,6 +37,9 @@ class Flash_Services_Order extends Flash_Services_Connector
     /** Notes about bundles sent as single items, added to the order after a successful send. */
     private $last_bundle_notes = [];
 
+    /** True while an administrator is sending orders by hand; the order note then shows who did it. */
+    private $manual_send = false;
+
     public function __construct ( bool $register_hooks = true )
     {
         parent::__construct();
@@ -59,6 +62,18 @@ class Flash_Services_Order extends Flash_Services_Connector
         add_action('admin_notices', [ $this, 'render_bulk_results_notice' ]);
         add_action('admin_post_flash_services_send_order', [ $this, 'handle_single_send' ]);
         add_action('admin_post_flash_services_resend_order', [ $this, 'handle_resend' ]);
+    }
+
+    /**
+     * True when the order was already sent to the WMS once. Automatic sending happens only once:
+     * an order later deleted in the WMS by hand must not come back by itself.
+     *
+     * The order note is a fallback for orders that lost the marker (a failed manual re-send before 1.9.0).
+     */
+    public static function was_sent ( WC_Order $order ): bool
+    {
+        return '' !== (string)$order->get_meta(self::META_SENT, true)
+               || '' !== Flash_Services_Order_Sync::get_sent_number_from_notes($order);
     }
 
     /** Highest re-shipment suffix tried (…-2 to …-9), same range as the status sync. */
@@ -101,7 +116,9 @@ class Flash_Services_Order extends Flash_Services_Connector
             wp_die(esc_html__('Objednávka nebyla nalezena.', 'flash-services'), 404);
         }
 
-        $response = $this->resend_with_new_number($order_id);
+        $this->manual_send = true;
+        $response          = $this->resend_with_new_number($order_id);
+        $this->manual_send = false;
 
         set_transient(self::NOTICE_TRANSIENT . get_current_user_id(), [ [
             'number'  => $order->get_order_number(),
@@ -216,7 +233,7 @@ class Flash_Services_Order extends Flash_Services_Connector
     {
         $order = wc_get_order($order_id);
 
-        if ( !$order || '' !== (string)$order->get_meta(self::META_SENT, true) ) {
+        if ( !$order || self::was_sent($order) ) {
             return;
         }
 
@@ -281,7 +298,7 @@ class Flash_Services_Order extends Flash_Services_Connector
         $attempt = max(1, (int)$attempt);
         $order   = wc_get_order($order_id);
 
-        if ( !$order || '' !== (string)$order->get_meta(self::META_SENT, true) ) {
+        if ( !$order || self::was_sent($order) ) {
             return;
         }
 
@@ -432,8 +449,9 @@ class Flash_Services_Order extends Flash_Services_Connector
         // The number is kept with the order: the prefix in the settings may change later.
         $order->update_meta_data(Flash_Services_Order_Sync::META_WMS_NUMBER, $number);
         $order->delete_meta_data(self::META_SEND_ERROR);
+        $order->delete_meta_data(Flash_Services_Order_Sync::META_WMS_MISSING);
         $order->save_meta_data();
-        $order->add_order_note($note);
+        $order->add_order_note($note, 0, $this->manual_send);
     }
 
     private function remote_order_exists ( string $number ): bool
@@ -1012,7 +1030,8 @@ class Flash_Services_Order extends Flash_Services_Connector
             return $redirect_to;
         }
 
-        $results = [];
+        $results           = [];
+        $this->manual_send = true;
 
         foreach ( array_filter(array_map('absint', (array)$ids)) as $order_id ) {
             $order = wc_get_order($order_id);
@@ -1023,8 +1042,9 @@ class Flash_Services_Order extends Flash_Services_Connector
 
             $number   = Flash_Services_Order_Sync::get_tracked_number($order, $this->prefix);
             $override = $number !== Flash_Services_Order_Sync::get_wms_base_number($order, $this->prefix) ? $number : '';
+            $was_sent = '' !== (string)$order->get_meta(self::META_SENT, true);
 
-            if ( '' !== (string)$order->get_meta(self::META_SENT, true) ) {
+            if ( $was_sent ) {
 
                 if ( $this->remote_order_exists($number) ) {
                     $results[] = [ 'number' => $order->get_order_number(), 'ok' => true, 'level' => 'warn', 'message' => sprintf(__('výdejka %s už ve WMS je, nic se neodeslalo. Pokud ve WMS chybí, použijte v objednávce „Odeslat znovu jako …“.', 'flash-services'), $number) ];
@@ -1036,23 +1056,24 @@ class Flash_Services_Order extends Flash_Services_Connector
                     continue;
                 }
 
-                // Marked as sent but missing in the WMS: send again.
-                $order->delete_meta_data(self::META_SENT);
-                $order->save_meta_data();
+                // Missing in the WMS: send again. The marker stays, so if this attempt fails,
+                // the background check does not send the order later on its own.
             }
 
-            $response  = $this->send_data_api($order_id, $override);
+            $response  = $this->send_data_api($order_id, $override, $was_sent);
             $results[] = [
                 'number'  => $order->get_order_number(),
                 'ok'      => 'Success' === ( $response['result'] ?? '' ),
                 'message' => (string)( $response['message'] ?? '' ),
             ];
 
-            if ( 'Success' !== ( $response['result'] ?? '' ) ) {
+            if ( !$was_sent && 'Success' !== ( $response['result'] ?? '' ) ) {
                 $order->update_meta_data(self::META_SEND_ERROR, (string)( $response['message'] ?? '' ));
                 $order->save_meta_data();
             }
         }
+
+        $this->manual_send = false;
 
         set_transient(self::NOTICE_TRANSIENT . get_current_user_id(), $results, 10 * MINUTE_IN_SECONDS);
 

@@ -20,6 +20,8 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     /** Time of the last check written by versions before 1.8.1; now see SYNCED_AT_OPTION. */
     public const META_SYNCED_AT           = '_flash_wms_synced_at';
     public const META_SYNC_ERROR          = '_flash_wms_sync_error';
+    /** Set when the order was sent but the last check did not find it in the WMS (deleted there). */
+    public const META_WMS_MISSING         = '_flash_wms_missing';
     /** WMS sales order number this order follows (re-shipments use e.g. "80747-2"). */
     public const META_WMS_NUMBER          = '_flash_wms_number';
     /** WMS number whose final outcome (delivered / returned) was already applied to the order. */
@@ -182,7 +184,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         // Orders sent before the prefix changed in the settings (e.g. "CZ80912" vs. "80912").
         if ( !$remote_data && 404 === $this->get_last_status_code() ) {
             $not_found_message = $this->get_error_status();
-            $sent_number       = $this->get_sent_number_from_notes($order);
+            $sent_number       = self::get_sent_number_from_notes($order);
 
             if ( '' !== $sent_number && $sent_number !== $order_number ) {
                 $remote_data = $this->fetch_remote_order_by_number($sent_number);
@@ -201,6 +203,12 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             $result['message'] = $this->get_error_status() ?: ( $not_found_message ?? 'Remote order was not found.' );
 
             $order->update_meta_data(self::META_SYNC_ERROR, $result['message']);
+
+            // Only a clear "not found" counts; an outage says nothing about the order.
+            if ( 404 === $this->get_last_status_code() && Flash_Services_Order::was_sent($order) ) {
+                $order->update_meta_data(self::META_WMS_MISSING, 'yes');
+            }
+
             $order->save_meta_data();
             self::mark_synced($order->get_id());
 
@@ -233,6 +241,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         $result['wms_status']          = $this->normalize_remote_status_key($remote_data['status'] ?? '');
         $result['wms_shipping_status'] = $this->normalize_remote_status_key($remote_data['shipping_status'] ?? '');
 
+        $order->delete_meta_data(self::META_WMS_MISSING);
         $order->update_meta_data(self::META_WMS_STATUS, $result['wms_status']);
         $order->update_meta_data(self::META_WMS_SHIPPING_STATUS, $result['wms_shipping_status']);
         self::mark_synced($order->get_id());
@@ -329,7 +338,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     /**
      * Number the order was last sent under, read from the note written after sending.
      */
-    private function get_sent_number_from_notes ( WC_Order $order ): string
+    public static function get_sent_number_from_notes ( WC_Order $order ): string
     {
         if ( !function_exists('wc_get_order_notes') ) {
             return '';
@@ -478,11 +487,38 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         ];
 
         $order_ids = array_values(array_filter(array_map('absint', wc_get_orders($args))));
+        $order_ids = array_values(array_unique(array_merge($order_ids, $this->get_sent_on_hold_ids())));
         $run_id    = strtolower(wp_generate_password(20, false, false));
 
         set_transient(self::SNAPSHOT_TRANSIENT_PREFIX . $run_id, $order_ids, self::SNAPSHOT_LIFETIME);
 
         return [ 'run_id' => $run_id, 'order_ids' => $order_ids ];
+    }
+
+    /**
+     * Orders put on hold after they were sent (e.g. waiting for the customer). Checked only so that
+     * the orders list shows whether they are in the WMS; their status is never changed.
+     *
+     * @return int[]
+     */
+    private function get_sent_on_hold_ids (): array
+    {
+        $orders = wc_get_orders([
+            'type'         => 'shop_order',
+            'limit'        => -1,
+            'status'       => [ 'wc-on-hold' ],
+            'date_created' => '>' . ( time() - 60 * DAY_IN_SECONDS ),
+        ]);
+
+        $ids = [];
+
+        foreach ( is_array($orders) ? $orders : [] as $order ) {
+            if ( $order instanceof WC_Order && '' !== (string)$order->get_meta(Flash_Services_Order::META_SENT, true) ) {
+                $ids[] = $order->get_id();
+            }
+        }
+
+        return $ids;
     }
 
     /**

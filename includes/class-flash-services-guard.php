@@ -206,7 +206,8 @@ class Flash_Services_Guard
 
                 $age = time() - self::get_ready_time($order);
 
-                return $age >= $min_age && $age <= self::MAX_AGE;
+                // Automatic sending happens only once, see Flash_Services_Order::was_sent().
+                return $age >= $min_age && $age <= self::MAX_AGE && !Flash_Services_Order::was_sent($order);
             }
         ));
     }
@@ -277,7 +278,8 @@ class Flash_Services_Guard
 
     /**
      * E-mail about orders which still are not in the WMS. Sent when a new order gets stuck,
-     * then every 6 hours until the problem is solved.
+     * then every 6 hours until the problem is solved. An order deleted in the WMS is reported
+     * only once: it is usually deliberate and it is never sent again automatically.
      */
     private function send_alert (): void
     {
@@ -294,13 +296,13 @@ class Flash_Services_Guard
             );
         }
 
-        foreach ( self::get_missing_in_wms() as $order_id => $error ) {
-            $order = wc_get_order($order_id);
+        $has_unsent = !empty($lines);
 
-            $lines[$order_id] = sprintf(
-                "Objednávka %1\$s – je označená jako odeslaná, ale výdejka %2\$s ve WMS není.\n%3\$s",
+        foreach ( self::get_missing_in_wms() as $order ) {
+            $lines[$order->get_id()] = sprintf(
+                "Objednávka %1\$s – už byla odeslaná, ale výdejka %2\$s ve WMS teď není. Automaticky se znovu nepošle; až ji budete chtít ve skladu, odešlete ji ručně.\n%3\$s",
                 $order->get_order_number(),
-                $error['number'],
+                Flash_Services_Order_Sync::get_tracked_number($order, (string)get_option('flash_shipping_order_prefix', '')),
                 $order->get_edit_order_url()
             );
         }
@@ -315,7 +317,7 @@ class Flash_Services_Guard
         $known = is_array($last) ? (array)( $last['ids'] ?? [] ) : [];
         $time  = is_array($last) ? (int)( $last['time'] ?? 0 ) : 0;
 
-        if ( !array_diff(array_keys($lines), $known) && time() - $time < self::ALERT_AGAIN ) {
+        if ( !array_diff(array_keys($lines), $known) && ( !$has_unsent || time() - $time < self::ALERT_AGAIN ) ) {
             return;
         }
 
@@ -331,38 +333,32 @@ class Flash_Services_Guard
         wp_mail(
             $to,
             sprintf('[%1$s] Pozor: %2$d objednávek není ve skladu', wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES), count($lines)),
-            implode("\n\n", $lines) . "\n\nPlugin odeslání neodeslaných objednávek dál opakuje sám. Přehled: " . admin_url('admin.php?page=flash-wms')
+            implode("\n\n", $lines) . "\n\nObjednávky, které ve skladu ještě nikdy nebyly, plugin dál zkouší odeslat sám. Přehled: " . admin_url('admin.php?page=flash-wms')
         );
     }
 
     /**
-     * Orders still in "Zpracovává se" that were sent, but the last status check got 404 for them.
+     * Orders in "Zpracovává se" that were sent, but the last status check did not find them in the WMS.
      *
-     * @return array<int, array{number:string, message:string}>
+     * @return WC_Order[]
      */
     public static function get_missing_in_wms (): array
     {
-        $last_run = get_option(Flash_Services_Sync_Scheduler::LAST_RUN, []);
-        $missing  = [];
+        $orders = wc_get_orders([
+            'type'         => 'shop_order',
+            'limit'        => -1,
+            'status'       => [ 'wc-processing' ],
+            'date_created' => '>' . ( time() - 60 * DAY_IN_SECONDS ),
+            'meta_query'   => [
+                [ 'key' => Flash_Services_Order_Sync::META_WMS_MISSING, 'compare' => 'EXISTS' ],
+            ],
+        ]);
 
-        foreach ( is_array($last_run) ? (array)( $last_run['errors'] ?? [] ) : [] as $error ) {
-            if ( empty($error['missing']) || empty($error['order_id']) ) {
-                continue;
-            }
-
-            $order = wc_get_order((int)$error['order_id']);
-
-            // Not sent at all is reported separately; an error fixed since the last check is gone.
-            if ( !$order || !$order->has_status('processing')
-                 || '' === (string)$order->get_meta(Flash_Services_Order::META_SENT, true)
-                 || '' === (string)$order->get_meta(Flash_Services_Order_Sync::META_SYNC_ERROR, true) ) {
-                continue;
-            }
-
-            $missing[$order->get_id()] = [ 'number' => (string)( $error['order_number'] ?? '' ), 'message' => (string)( $error['message'] ?? '' ) ];
-        }
-
-        return $missing;
+        // Checked again here: the legacy order storage may ignore meta_query.
+        return array_values(array_filter(
+            is_array($orders) ? $orders : [],
+            static fn( $order ) => $order instanceof WC_Order && '' !== (string)$order->get_meta(Flash_Services_Order_Sync::META_WMS_MISSING, true)
+        ));
     }
 
     // ------------------------------------------------------------------

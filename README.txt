@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.8.1
+Stable tag: 1.9.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -81,6 +81,8 @@ Pokud šablona obsahuje i hook `woocommerce_email_order_meta`, použijte jen jed
 * Pokud výdejka ve WMS už existuje (HTTP 409, nebo odpověď nedorazila kvůli vypršení času), objednávka se označí jako odeslaná a nepošle se dvakrát.
 * Rámeček Flash WMS v detailu objednávky ukazuje, zda je objednávka odeslaná, případně poslední chybu.
 * Ruční odeslání: Objednávky → označit → Hromadné akce → „Odeslat do WMS“. Objednávka označená jako odeslaná se nejdřív ověří ve WMS a pošle se znovu jen tehdy, když tam chybí.
+* Automaticky se každá objednávka pošle jen jednou. Když ji ve WMS smažete, sama se tam nevrátí – pošlete ji ručně, až bude potřeba.
+* Sloupec WMS v seznamu objednávek: zelená fajfka = ve WMS, oranžový křížek = byla odeslaná, ale ve WMS teď není, červený vykřičník = odeslání selhalo, hodiny = čeká na odeslání, pomlčka = neodesláno. Podrobnosti se ukážou po najetí myší. Stav odpovídá poslední kontrole (každých 15 minut).
 
 == Odesílání produktů ==
 
@@ -178,6 +180,13 @@ Token je nutný i při přepnutí repozitáře na soukromý:
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.9.0 =
+* Automatické odeslání proběhne u každé objednávky jen jednou. Oprava: když ruční opětovné odeslání smazané objednávky selhalo, pojistka ji později odeslala sama.
+* Nový sloupec WMS v seznamu objednávek (ve WMS / není ve WMS / chyba / čeká).
+* Kontrola stavů sleduje i odeslané objednávky ve stavu Čeká na vyřízení (on-hold); jejich stav nemění.
+* E-mail o objednávce smazané ve WMS přijde jen jednou, ne každých 6 hodin.
+* Poznámka o ručním odeslání ukazuje, kdo objednávku odeslal.
 
 = 1.8.1 =
 * Kontrola stavů každých 15 minut už neukládá objednávky, u kterých se ve WMS nic nezměnilo. Dřív do každé zapsala čas kontroly, WooCommerce tak pokaždé odeslal webhook „objednávka aktualizována“ pro všechny otevřené objednávky (65–86 najednou), Eurofaktura je začala odmítat (HTTP 404) a WooCommerce webhook vypnul.

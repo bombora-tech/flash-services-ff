@@ -18,6 +18,9 @@ Ověření po úpravách pluginu. Nejlépe na stagingu se zapnutým Dev režimem
 - [ ] Chyba v datech (doprava bez mapování): poznámka „objednávka NEBYLA odeslána“, e-mail na adresu z nastavení, žádné další pokusy.
 - [ ] Objednávky → označit → Hromadné akce → Odeslat do WMS: nad seznamem výsledek pro každou objednávku; u už odeslané „už ve WMS je“.
 
+- [ ] Smazat odeslanou objednávku ve WMS → po kontrole stavů oranžový křížek ve sloupci WMS; ani po `wp cron event run flash_services_guard`, ani po přepnutí on-hold → Zpracovává se se sama neodešle.
+- [ ] „Odeslat do WMS“ u smazané objednávky → odešle se, zelená fajfka, v poznámce jméno uživatele.
+
 ## Výdejní místo (PPL Parcelshop, Packeta)
 
 - [ ] Objednávka s výdejním místem → odeslaná data obsahují `shipping_extern_id` se správným ID (kontrola přes „Test dat objednávky“ v nastavení API).

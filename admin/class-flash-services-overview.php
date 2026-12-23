@@ -490,7 +490,7 @@ class Flash_Services_Overview
     {
         $screen = function_exists('get_current_screen') ? get_current_screen() : null;
 
-        return $screen && in_array($screen->id, [ 'woocommerce_page_wc-orders', 'shop_order' ], true);
+        return $screen && in_array($screen->id, [ 'woocommerce_page_wc-orders', 'shop_order', 'edit-shop_order' ], true);
     }
 
     public function enqueue_assets (): void

@@ -171,3 +171,12 @@
 	.fs-header { flex-direction: column; align-items: flex-start; }
 	.fs-settings .form-table th { width: auto; padding-bottom: 0; }
 }
+
+/* ---------- Orders list: WMS column ---------- */
+.wp-list-table .column-flash_wms { width: 5ch; text-align: center; }
+.fs-wms-icon { cursor: help; }
+.fs-wms-icon--ok { color: #00a32a; }
+.fs-wms-icon--missing { color: #b26200; }
+.fs-wms-icon--error { color: #b32d2e; }
+.fs-wms-icon--waiting { color: #646970; }
+.fs-wms-icon--none { color: #a7aaad; }
