@@ -21,6 +21,8 @@ Ověření po úpravách pluginu. Nejlépe na stagingu se zapnutým Dev režimem
 - [ ] Smazat odeslanou objednávku ve WMS → po kontrole stavů oranžový křížek ve sloupci WMS; ani po `wp cron event run flash_services_guard`, ani po přepnutí on-hold → Zpracovává se se sama neodešle.
 - [ ] „Odeslat do WMS“ u smazané objednávky → odešle se, zelená fajfka, v poznámce jméno uživatele.
 
+- [ ] „Odeslat znovu jako …-2“ → ve sloupci WMS je vedle ikony „-2“.
+
 ## Výdejní místo (PPL Parcelshop, Packeta)
 
 - [ ] Objednávka s výdejním místem → odeslaná data obsahují `shipping_extern_id` se správným ID (kontrola přes „Test dat objednávky“ v nastavení API).

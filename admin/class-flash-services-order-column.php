@@ -52,6 +52,27 @@ class Flash_Services_Order_Column
             esc_attr($icon),
             esc_attr($text)
         );
+
+        $suffix = self::get_resend_suffix($order);
+
+        if ( '' !== $suffix ) {
+            echo '<span class="fs-wms-suffix" title="' . esc_attr($text) . '">' . esc_html($suffix) . '</span>';
+        }
+    }
+
+    /**
+     * "-2", "-3", … when the order follows a repeated shipment, otherwise an empty string.
+     */
+    public static function get_resend_suffix ( WC_Order $order ): string
+    {
+        $prefix = (string)get_option('flash_shipping_order_prefix', '');
+        $base   = Flash_Services_Order_Sync::get_wms_base_number($order, $prefix);
+        $number = Flash_Services_Order_Sync::get_tracked_number($order, $prefix);
+
+        // The prefix is optional: it may have changed since the order was sent.
+        $pattern = '/^(?:' . preg_quote($base, '/') . '|[A-Za-z]*' . preg_quote((string)$order->get_order_number(), '/') . ')(-\d+)$/';
+
+        return preg_match($pattern, $number, $matches) ? $matches[1] : '';
     }
 
     /**
