@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.9.0
+Stable tag: 1.9.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -82,7 +82,7 @@ Pokud šablona obsahuje i hook `woocommerce_email_order_meta`, použijte jen jed
 * Rámeček Flash WMS v detailu objednávky ukazuje, zda je objednávka odeslaná, případně poslední chybu.
 * Ruční odeslání: Objednávky → označit → Hromadné akce → „Odeslat do WMS“. Objednávka označená jako odeslaná se nejdřív ověří ve WMS a pošle se znovu jen tehdy, když tam chybí.
 * Automaticky se každá objednávka pošle jen jednou. Když ji ve WMS smažete, sama se tam nevrátí – pošlete ji ručně, až bude potřeba.
-* Sloupec WMS v seznamu objednávek: zelená fajfka = ve WMS, oranžový křížek = byla odeslaná, ale ve WMS teď není, červený vykřičník = odeslání selhalo, hodiny = čeká na odeslání, pomlčka = neodesláno. Podrobnosti se ukážou po najetí myší. Stav odpovídá poslední kontrole (každých 15 minut).
+* Sloupec WMS v seznamu objednávek: zelená fajfka = ve WMS, oranžový křížek = byla odeslaná, ale ve WMS teď není, červený vykřičník = odeslání selhalo, hodiny = čeká na odeslání, pomlčka = neodesláno. Číslo -2, -3… vedle ikony = objednávka byla odeslaná znovu, ikona platí pro tuto poslední výdejku. Podrobnosti se ukážou po najetí myší. Stav odpovídá poslední kontrole (každých 15 minut).
 
 == Odesílání produktů ==
 
@@ -180,6 +180,9 @@ Token je nutný i při přepnutí repozitáře na soukromý:
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.9.1 =
+* Sloupec WMS: u znovu odeslané objednávky je vedle ikony číslo poslední výdejky (-2, -3…).
 
 = 1.9.0 =
 * Automatické odeslání proběhne u každé objednávky jen jednou. Oprava: když ruční opětovné odeslání smazané objednávky selhalo, pojistka ji později odeslala sama.

@@ -173,8 +173,9 @@
 }
 
 /* ---------- Orders list: WMS column ---------- */
-.wp-list-table .column-flash_wms { width: 5ch; text-align: center; }
+.wp-list-table .column-flash_wms { width: 7ch; text-align: center; white-space: nowrap; }
 .fs-wms-icon { cursor: help; }
+.fs-wms-suffix { margin-left: 2px; font-size: 12px; font-weight: 600; line-height: 20px; vertical-align: top; cursor: help; }
 .fs-wms-icon--ok { color: #00a32a; }
 .fs-wms-icon--missing { color: #b26200; }
 .fs-wms-icon--error { color: #b32d2e; }
