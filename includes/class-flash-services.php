@@ -172,6 +172,7 @@ class Flash_Services
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-overview.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-shipping-tab.php';
             require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-update-panel.php';
+            require_once plugin_dir_path(dirname(__FILE__)) . 'admin/class-flash-services-order-column.php';
         }
 
         $this->loader = new Flash_Services_Loader();
@@ -267,6 +268,14 @@ class Flash_Services
         }
         $this->loader->add_action('admin_post_flash_services_stock_refresh', $stock_compare, 'handle_refresh');
         $this->loader->add_action('admin_post_flash_services_stock_csv', $stock_compare, 'handle_csv_export');
+
+        // "WMS" column in the orders list (HPOS and legacy).
+        $order_column = new Flash_Services_Order_Column();
+
+        $this->loader->add_filter('manage_woocommerce_page_wc-orders_columns', $order_column, 'add_column', 20);
+        $this->loader->add_filter('manage_edit-shop_order_columns', $order_column, 'add_column', 20);
+        $this->loader->add_action('manage_woocommerce_page_wc-orders_custom_column', $order_column, 'render_column', 10, 2);
+        $this->loader->add_action('manage_shop_order_posts_custom_column', $order_column, 'render_column', 10, 2);
 
         $update_panel = new Flash_Services_Update_Panel();
 

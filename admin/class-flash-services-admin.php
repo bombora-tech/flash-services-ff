@@ -61,7 +61,7 @@ class Flash_Services_Admin
     /**
      * Czech labels of WMS operation and delivery status codes.
      */
-    private const WMS_STATUS_LABELS = [
+    public const WMS_STATUS_LABELS = [
         'wt'   => 'Čeká na dodání zboží',
         'new'  => 'Nová',
         'pen'  => 'Čeká na zpracování',
@@ -106,7 +106,11 @@ class Flash_Services_Admin
         $is_sent         = '' !== (string) $order->get_meta( Flash_Services_Order::META_SENT, true );
         $send_error      = (string) $order->get_meta( Flash_Services_Order::META_SEND_ERROR, true );
 
-        if ( $is_sent ) {
+        $is_missing      = $is_sent && '' !== (string) $order->get_meta( Flash_Services_Order_Sync::META_WMS_MISSING, true );
+
+        if ( $is_missing ) {
+            $pill = '<span class="fs-pill fs-pill--warn">' . esc_html__( 'Ve WMS není', 'flash-services' ) . '</span>';
+        } elseif ( $is_sent ) {
             $pill = '<span class="fs-pill fs-pill--ok">' . esc_html__( 'Ve skladu', 'flash-services' ) . '</span>';
         } elseif ( '' !== $send_error ) {
             $pill = '<span class="fs-pill fs-pill--bad">' . esc_html__( 'Neodesláno', 'flash-services' ) . '</span>';
@@ -127,13 +131,17 @@ class Flash_Services_Admin
             echo '<p class="fs-order-box__error">' . esc_html( $send_error ) . '</p>';
         }
 
+        if ( $is_missing ) {
+            echo '<p class="description">' . esc_html__( 'Objednávka už byla odeslaná, ale ve WMS teď není. Automaticky se znovu nepošle. Až ji budete chtít ve skladu, klikněte na „Odeslat do WMS“.', 'flash-services' ) . '</p>';
+        }
+
         echo '<dl class="fs-order-box__list">';
         echo '<dt>' . esc_html__( 'Sklad', 'flash-services' ) . '</dt><dd>' . $this->wms_status_html( $wms_status ) . '</dd>';
         echo '<dt>' . esc_html__( 'Doprava', 'flash-services' ) . '</dt><dd>' . $this->wms_status_html( $shipping_status ) . '</dd>';
         echo '<dt>' . esc_html__( 'Načteno', 'flash-services' ) . '</dt><dd>' . ( $synced_at ? esc_html( wp_date( 'j. n. Y H:i', $synced_at ) ) : '<span class="fs-muted">' . esc_html__( 'zatím ne', 'flash-services' ) . '</span>' ) . '</dd>';
         echo '</dl>';
 
-        if ( '' !== $sync_error ) {
+        if ( '' !== $sync_error && ! $is_missing ) {
             echo '<p class="fs-order-box__error">' . esc_html( $sync_error ) . '</p>';
         }
 
@@ -145,7 +153,7 @@ class Flash_Services_Admin
 
             echo '<p class="fs-order-box__actions">';
 
-            if ( ! $is_sent && current_user_can( 'manage_woocommerce' ) ) {
+            if ( ( ! $is_sent || $is_missing ) && current_user_can( 'manage_woocommerce' ) ) {
                 $send_url = wp_nonce_url(
                     admin_url( 'admin-post.php?action=flash_services_send_order&order_id=' . $order->get_id() ),
                     'flash_services_send_order_' . $order->get_id()
@@ -281,6 +289,7 @@ class Flash_Services_Admin
         }
 
         $order->delete_meta_data( Flash_Services_Order_Sync::META_SYNC_ERROR );
+        $order->delete_meta_data( Flash_Services_Order_Sync::META_WMS_MISSING );
         $order->save_meta_data();
         $order->add_order_note( sprintf( 'WMS: číslo výdejky změněno ručně z %1$s na %2$s.', $old_number, $new_number ) );
     }
