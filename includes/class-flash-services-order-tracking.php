@@ -350,7 +350,7 @@ class Flash_Services_Order_Tracking
 
         $email_id = is_object($email) && isset($email->id) ? (string)$email->id : '';
         $matches_tracking_email = '' !== $email_id
-            && preg_match('/arrival|shipment|on_the_way|na_ceste|na-ceste/', $email_id) === 1;
+            && preg_match('/arrival|shipment|on_the_way|na_ceste|na-ceste|ready_to_pick/', $email_id) === 1;
 
         $excluded_customer_email_ids = [
             'customer_note',
@@ -366,7 +366,7 @@ class Flash_Services_Order_Tracking
 
         $should_render = $matches_tracking_email
             || (
-                'arrival-shipment' === $order->get_status()
+                in_array($order->get_status(), [ 'arrival-shipment', 'to_pick' ], true)
                 && !in_array($email_id, $excluded_customer_email_ids, true)
             );
 

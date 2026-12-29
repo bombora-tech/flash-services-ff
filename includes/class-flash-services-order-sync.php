@@ -51,10 +51,15 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
      * data, not the parcel. "can" (Cancelled) is missing as well.
      */
     private $carrier_statuses = [
-        'arr', 'pfd', 'dep', 'rfp', 'att', 'cus',
+        'arr', 'pfd', 'dep', 'att', 'cus',
         'arrived', 'prepared_for_departure', 'departed', 'in_transit', 'on_the_way', 'shipped',
-        'ready_for_pickup', 'to_pick',
     ];
+
+    /**
+     * The parcel waits at a pickup point → "K vyzvednutí" (the customer gets an e-mail).
+     * On shops without this status it falls back to "Na cestě".
+     */
+    private $pickup_statuses = [ 'rfp', 'ready_for_pickup', 'to_pick' ];
 
     /**
      * Delivered to the customer → "Doručeno" (status chosen in the settings).
@@ -638,7 +643,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
 
     /**
      * Moves the order forward only:
-     * Hotovo → Zabaleno, carrier took over → Na cestě, delivered → Doručeno,
+     * Hotovo → Zabaleno, carrier took over → Na cestě, at a pickup point → K vyzvednutí, delivered → Doručeno,
      * back in the warehouse → Vráceno na sklad. Never backwards. A delivery problem changes nothing.
      */
     private function update_wc_order_status ( WC_Order $order, array $data ): array
@@ -655,7 +660,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             'processing'             => 0,
             self::STATUS_PACKED      => 1,
             self::STATUS_IN_TRANSIT  => 2,
-            self::STATUS_TO_PICK     => 2,
+            self::STATUS_TO_PICK     => 3,
         ];
 
         if ( !isset($ranks[$old_status]) ) {
@@ -671,6 +676,9 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             $target = self::get_delivered_status();
         } elseif ( '' !== $this->get_problem_code($data) ) {
             return $result; // Reported to the shop, see report_delivery_problem().
+        } elseif ( array_intersect($codes, $this->pickup_statuses) ) {
+            $has_status = !function_exists('wc_get_order_statuses') || array_key_exists('wc-' . self::STATUS_TO_PICK, wc_get_order_statuses());
+            $target     = $has_status ? self::STATUS_TO_PICK : self::STATUS_IN_TRANSIT;
         } elseif ( array_intersect($codes, $this->carrier_statuses) ) {
             $target = self::STATUS_IN_TRANSIT;
         } elseif ( in_array($status, $this->done_status_aliases, true) ) {
@@ -678,7 +686,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         }
 
         if ( '' !== $shipping_status && 'rpd' !== $shipping_status && 'can' !== $shipping_status
-             && !array_intersect([ $shipping_status ], array_merge(self::PROBLEM_STATUSES, $this->returned_statuses, $this->delivered_statuses, $this->carrier_statuses)) ) {
+             && !array_intersect([ $shipping_status ], array_merge(self::PROBLEM_STATUSES, $this->returned_statuses, $this->delivered_statuses, $this->pickup_statuses, $this->carrier_statuses)) ) {
             $this->log(
                 'info',
                 'Unmapped WMS delivery status.',
@@ -695,7 +703,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         }
 
         // Statuses outside the workflow (Doručeno, Vráceno na sklad) are final, so they always move forward.
-        $target_rank = $ranks[$target] ?? 3;
+        $target_rank = $ranks[$target] ?? 4;
 
         if ( $target_rank <= $ranks[$old_status] ) {
             return $result;
