@@ -90,6 +90,14 @@ class Flash_Services_Order_Column
                 return [ 'missing', 'dismiss', sprintf(__('Výdejka %s ve WMS není (byla odeslaná, pak smazaná). Automaticky se znovu nepošle.', 'flash-services'), $number) . $checked ];
             }
 
+            $problem = (string)$order->get_meta(Flash_Services_Order_Sync::META_PROBLEM, true);
+
+            if ( '' !== $problem ) {
+                $code = (string)substr((string)strrchr($problem, '|'), 1);
+
+                return [ 'missing', 'flag', sprintf(__('Problém s doručením: %1$s (výdejka %2$s). Ověřte zásilku u dopravce.', 'flash-services'), Flash_Services_Admin::WMS_STATUS_LABELS[$code] ?? $code, $number) . $checked ];
+            }
+
             $code  = (string)$order->get_meta(Flash_Services_Order_Sync::META_WMS_STATUS, true);
             $label = Flash_Services_Admin::WMS_STATUS_LABELS[$code] ?? $code;
 

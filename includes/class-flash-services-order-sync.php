@@ -24,6 +24,8 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     public const META_WMS_MISSING         = '_flash_wms_missing';
     /** WMS sales order number this order follows (re-shipments use e.g. "80747-2"). */
     public const META_WMS_NUMBER          = '_flash_wms_number';
+    /** Delivery problem already reported to the shop, "<WMS number>|<code>". */
+    public const META_PROBLEM             = '_flash_wms_delivery_problem';
     /** WMS number whose final outcome (delivered / returned) was already applied to the order. */
     public const META_FINAL_NUMBER        = '_flash_wms_final_number';
 
@@ -60,10 +62,19 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     private $delivered_statuses = [ 'del', 'delivered' ];
 
     /**
-     * Parcel refused or returned to the sender → "Vráceno na sklad" (status chosen in the settings).
-     * rej = Rejected, pb = Posted back, ret = Returned, rpa = Reverse packet arrived.
+     * The parcel is physically back in the warehouse → "Vráceno na sklad" (status chosen in the settings).
+     * rpa = Reverse packet arrived.
      */
-    private $returned_statuses = [ 'rej', 'pb', 'ret', 'rpa', 'returned', 'rejected' ];
+    private $returned_statuses = [ 'rpa' ];
+
+    /**
+     * Delivery problem reported by the carrier: rej = Rejected, pb = Posted back, ret = Returned.
+     *
+     * Carriers (PPL, DPD) report these also when the courier did not reach the customer and the parcel
+     * then waits at a pickup point. The order status, and so the customer e-mails, must not change;
+     * only the shop is notified. The order stays in the sync, so a later delivery is still recorded.
+     */
+    public const PROBLEM_STATUSES = [ 'rej', 'pb', 'ret', 'returned', 'rejected' ];
 
     private const STATUS_PACKED     = 'zabaleno';
     private const STATUS_IN_TRANSIT = 'arrival-shipment';
@@ -219,7 +230,13 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         // (e.g. back to "Zpracovává se" for a re-shipment) – look for the newer WMS order "číslo-2", "-3", …
         $reshipment_message = '';
 
-        if ( $this->is_final_remote($remote_data)
+        // Moved back from "Vráceno na sklad" to e.g. "Na cestě" (not "Zpracovává se"): the same parcel is still on its way.
+        if ( !$order->has_status('processing') && '' !== $this->get_problem_code($remote_data)
+             && $order_number === (string)$order->get_meta(self::META_FINAL_NUMBER, true) ) {
+            $order->delete_meta_data(self::META_FINAL_NUMBER);
+        }
+
+        if ( ( $this->is_final_remote($remote_data) || '' !== $this->get_problem_code($remote_data) )
              && $order_number === (string)$order->get_meta(self::META_FINAL_NUMBER, true) ) {
             $newer = $this->find_newer_reshipment($base_number, $order_number);
 
@@ -266,6 +283,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         }
 
         $this->update_shipment_meta($order, $remote_data);
+        $this->report_delivery_problem($order, $order_number, $remote_data);
         $status_change = $this->update_wc_order_status($order, $remote_data);
 
         $result['new_status'] = $status_change['new_status'] ?? '';
@@ -330,8 +348,15 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         }
 
         $number = self::get_tracked_number($order, (string)get_option('flash_shipping_order_prefix', ''));
+        $code   = (string)$order->get_meta(self::META_WMS_SHIPPING_STATUS, true);
 
-        $order->update_meta_data(self::META_FINAL_NUMBER, $number);
+        // "Vráceno na sklad" → "Na cestě" while the carrier only reported a problem: keep following this parcel.
+        if ( 'processing' !== $to && in_array($code, self::PROBLEM_STATUSES, true) ) {
+            $order->delete_meta_data(self::META_FINAL_NUMBER);
+        } else {
+            $order->update_meta_data(self::META_FINAL_NUMBER, $number);
+        }
+
         $order->save_meta_data();
     }
 
@@ -396,6 +421,65 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         $saved = trim((string)$order->get_meta(self::META_WMS_NUMBER, true));
 
         return '' !== $saved ? $saved : self::get_wms_base_number($order, $prefix);
+    }
+
+    /**
+     * Code of a delivery problem reported by the carrier, otherwise an empty string.
+     */
+    private function get_problem_code ( array $data ): string
+    {
+        foreach ( [ 'shipping_status', 'status' ] as $key ) {
+            $code = $this->normalize_remote_status_key($data[$key] ?? '');
+
+            if ( in_array($code, self::PROBLEM_STATUSES, true) ) {
+                return $code;
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Order note and e-mail to the shop, once for each WMS number and code. Nothing goes to the customer.
+     */
+    private function report_delivery_problem ( WC_Order $order, string $order_number, array $data ): void
+    {
+        $code = $this->is_final_remote($data) ? '' : $this->get_problem_code($data);
+
+        if ( '' === $code ) {
+            if ( '' !== (string)$order->get_meta(self::META_PROBLEM, true) ) {
+                $order->delete_meta_data(self::META_PROBLEM);
+                $order->save_meta_data();
+            }
+
+            return;
+        }
+
+        if ( $order_number . '|' . $code === (string)$order->get_meta(self::META_PROBLEM, true) ) {
+            return;
+        }
+
+        $order->update_meta_data(self::META_PROBLEM, $order_number . '|' . $code);
+        $order->save_meta_data();
+
+        $text = sprintf(
+            'WMS: dopravce hlásí problém s doručením (kód %1$s, výdejka %2$s). Zásilka může čekat na výdejním místě nebo se vracet. Stav objednávky se nezměnil a zákazník nedostal žádný e-mail. Ověřte zásilku u dopravce; když se opravdu vrátí, nastavte „Vráceno na sklad“ ručně.',
+            $code,
+            $order_number
+        );
+
+        $order->add_order_note($text);
+
+        $to = trim((string)get_option('flash_shipping_alert_email', ''));
+        $to = is_email($to) ? $to : (string)get_option('admin_email');
+
+        if ( '' !== $to ) {
+            wp_mail(
+                $to,
+                sprintf('[%1$s] Objednávka %2$s: problém s doručením', wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES), $order->get_order_number()),
+                $text . "\n\n" . $order->get_edit_order_url()
+            );
+        }
     }
 
     /**
@@ -555,7 +639,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     /**
      * Moves the order forward only:
      * Hotovo → Zabaleno, carrier took over → Na cestě, delivered → Doručeno,
-     * refused / returned → Vráceno na sklad. Never backwards.
+     * back in the warehouse → Vráceno na sklad. Never backwards. A delivery problem changes nothing.
      */
     private function update_wc_order_status ( WC_Order $order, array $data ): array
     {
@@ -585,6 +669,8 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             $target = self::get_returned_status();
         } elseif ( array_intersect($codes, $this->delivered_statuses) ) {
             $target = self::get_delivered_status();
+        } elseif ( '' !== $this->get_problem_code($data) ) {
+            return $result; // Reported to the shop, see report_delivery_problem().
         } elseif ( array_intersect($codes, $this->carrier_statuses) ) {
             $target = self::STATUS_IN_TRANSIT;
         } elseif ( in_array($status, $this->done_status_aliases, true) ) {
@@ -592,7 +678,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         }
 
         if ( '' !== $shipping_status && 'rpd' !== $shipping_status && 'can' !== $shipping_status
-             && !array_intersect([ $shipping_status ], array_merge($this->returned_statuses, $this->delivered_statuses, $this->carrier_statuses)) ) {
+             && !array_intersect([ $shipping_status ], array_merge(self::PROBLEM_STATUSES, $this->returned_statuses, $this->delivered_statuses, $this->carrier_statuses)) ) {
             $this->log(
                 'info',
                 'Unmapped WMS delivery status.',

@@ -45,6 +45,8 @@ Ověření po úpravách pluginu. Nejlépe na stagingu se zapnutým Dev režimem
 
 - [ ] Druhá synchronizace beze změny ve WMS: „Naposledy upraveno“ u objednávky se nezmění a v logu `webhooks-delivery` nepřibude `order.updated`.
 
+- [ ] WMS vrátí `rej`, `pb` nebo `ret` → stav zůstane Na cestě, zákazník bez e-mailu, upozornění provozovateli jednou; potom `del` → stav po doručení; `rpa` → Vráceno na sklad.
+
 ## Logy
 
 - [ ] Chyba API je v `WooCommerce > Stav > Protokoly`, zdroj `flash-services`, včetně HTTP kódu a hlášky WMS; nejsou tam tokeny.
