@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.9.1
+Stable tag: 1.9.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -82,7 +82,7 @@ Pokud šablona obsahuje i hook `woocommerce_email_order_meta`, použijte jen jed
 * Rámeček Flash WMS v detailu objednávky ukazuje, zda je objednávka odeslaná, případně poslední chybu.
 * Ruční odeslání: Objednávky → označit → Hromadné akce → „Odeslat do WMS“. Objednávka označená jako odeslaná se nejdřív ověří ve WMS a pošle se znovu jen tehdy, když tam chybí.
 * Automaticky se každá objednávka pošle jen jednou. Když ji ve WMS smažete, sama se tam nevrátí – pošlete ji ručně, až bude potřeba.
-* Sloupec WMS v seznamu objednávek: zelená fajfka = ve WMS, oranžový křížek = byla odeslaná, ale ve WMS teď není, červený vykřičník = odeslání selhalo, hodiny = čeká na odeslání, pomlčka = neodesláno. Číslo -2, -3… vedle ikony = objednávka byla odeslaná znovu, ikona platí pro tuto poslední výdejku. Podrobnosti se ukážou po najetí myší. Stav odpovídá poslední kontrole (každých 15 minut).
+* Sloupec WMS v seznamu objednávek: zelená fajfka = ve WMS, oranžová vlaječka = dopravce hlásí problém s doručením, oranžový křížek = byla odeslaná, ale ve WMS teď není, červený vykřičník = odeslání selhalo, hodiny = čeká na odeslání, pomlčka = neodesláno. Číslo -2, -3… vedle ikony = objednávka byla odeslaná znovu, ikona platí pro tuto poslední výdejku. Podrobnosti se ukážou po najetí myší. Stav odpovídá poslední kontrole (každých 15 minut).
 
 == Odesílání produktů ==
 
@@ -180,6 +180,11 @@ Token je nutný i při přepnutí repozitáře na soukromý:
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.9.2 =
+* Oprava: nedoručená zásilka (PPL, DPD), která čeká na výdejním místě, už objednávku nepřepne na „Vráceno na sklad“ a zákazník nedostane chybný e-mail. Kódy WMS rej, pb a ret stav nemění; přijde upozornění na e-mail z nastavení, poznámka v objednávce a vlaječka ve sloupci WMS.
+* „Vráceno na sklad“ se nastaví automaticky jen při kódu rpa (balík dorazil zpět do skladu).
+* Objednávka vrácená ručně do „Na cestě“ se dál sleduje a po vyzvednutí se přepne na stav po doručení.
 
 = 1.9.1 =
 * Sloupec WMS: u znovu odeslané objednávky je vedle ikony číslo poslední výdejky (-2, -3…).
