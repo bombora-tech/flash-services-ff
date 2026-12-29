@@ -47,6 +47,8 @@ Ověření po úpravách pluginu. Nejlépe na stagingu se zapnutým Dev režimem
 
 - [ ] WMS vrátí `rej`, `pb` nebo `ret` → stav zůstane Na cestě, zákazník bez e-mailu, upozornění provozovateli jednou; potom `del` → stav po doručení; `rpa` → Vráceno na sklad.
 
+- [ ] WMS vrátí `rfp` → K vyzvednutí, jeden e-mail zákazníkovi se sledovacím číslem; další kontrola nic neposílá; potom `del` → stav po doručení.
+
 ## Logy
 
 - [ ] Chyba API je v `WooCommerce > Stav > Protokoly`, zdroj `flash-services`, včetně HTTP kódu a hlášky WMS; nejsou tam tokeny.

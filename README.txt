@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.9.2
+Stable tag: 1.9.3
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -181,6 +181,9 @@ Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachov
 
 == Changelog ==
 
+= 1.9.3 =
+* Zásilka připravená k vyzvednutí (kód WMS rfp) přepne objednávku na „K vyzvednutí“ a zákazník dostane e-mail „Připraveno k vyzvednutí“ se sledovacím číslem. Dřív zůstala na „Na cestě“. Na webu bez tohoto stavu zůstává „Na cestě“.
+
 = 1.9.2 =
 * Oprava: nedoručená zásilka (PPL, DPD), která čeká na výdejním místě, už objednávku nepřepne na „Vráceno na sklad“ a zákazník nedostane chybný e-mail. Kódy WMS rej, pb a ret stav nemění; přijde upozornění na e-mail z nastavení, poznámka v objednávce a vlaječka ve sloupci WMS.
 * „Vráceno na sklad“ se nastaví automaticky jen při kódu rpa (balík dorazil zpět do skladu).
@@ -274,7 +277,7 @@ Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachov
 = 1.4.2 =
 * Automatická synchronizace stavů objednávek z WMS každých 15 minut (Action Scheduler), nezávisle na externím volání endpointu. Lze vypnout v `Flash Shipping > API`.
 * Kontrolují se všechny rozpracované objednávky (Zpracovává se, Zabaleno, Na cestě, K vyzvednutí) bez časového omezení. Doručené a vrácené objednávky z fronty vypadnou, takže na každou otevřenou objednávku dojde řada v každém běhu.
-* Pravidla (jen dopředu): WMS „Hotovo“ (`ok`) → Zabaleno; převzetí dopravcem (`arr`, `pfd`, `dep`, `rfp`, `att`, `cus`) → Na cestě; doručeno (`del`) → stav z nastavení (výchozí Dokončeno); odmítnuto/vráceno (`rej`, `pb`, `ret`, `rpa`) → stav z nastavení (výchozí Vráceno na sklad). `rpd` (dopravce má jen data) a `can` stav nemění.
+* Pravidla (jen dopředu): WMS „Hotovo“ (`ok`) → Zabaleno; převzetí dopravcem (`arr`, `pfd`, `dep`, `att`, `cus`) → Na cestě; na výdejním místě (`rfp`) → K vyzvednutí; doručeno (`del`) → stav z nastavení (výchozí Dokončeno); zpět ve skladu (`rpa`) → stav z nastavení (výchozí Vráceno na sklad); problém s doručením (`rej`, `pb`, `ret`) stav nemění, jen upozorní provozovatele. `rpd` (dopravce má jen data) a `can` stav nemění.
 * Synchronizace už nikdy nenastavuje Vráceno (refunded).
 * V detailu objednávky: poslední stav z WMS, čas synchronizace, chyba a tlačítko „Synchronizovat z WMS“.
 

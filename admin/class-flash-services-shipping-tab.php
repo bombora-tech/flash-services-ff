@@ -252,16 +252,17 @@ class Flash_Services_Shipping_Tab
             [
                 'name' => __('Stavy objednávek z WMS', 'flash-services'),
                 'type' => 'title',
-                'desc' => __('Plugin podle WMS mění stav rozpracovaných objednávek (Zpracovává se, Zabaleno, Na cestě, To pick). Stav jde vždy jen dopředu.', 'flash-services')
+                'desc' => __('Plugin podle WMS mění stav rozpracovaných objednávek (Zpracovává se, Zabaleno, Na cestě, K vyzvednutí). Stav jde vždy jen dopředu.', 'flash-services')
                           . '<details class="fs-details"><summary>' . esc_html__('Jak se stavy mapují', 'flash-services') . '</summary>'
                           . '<table class="fs-mini-table"><tbody>'
                           . '<tr><td>Ve WMS hotovo (zabaleno)</td><td>→ Zabaleno</td></tr>'
                           . '<tr><td>Převzal dopravce</td><td>→ Na cestě <span class="fs-muted">(odejde e-mail se sledováním)</span></td></tr>'
+                          . '<tr><td>Připraveno k vyzvednutí</td><td>→ K vyzvednutí <span class="fs-muted">(odejde e-mail zákazníkovi)</span></td></tr>'
                           . '<tr><td>Doručeno</td><td>→ Stav po doručení</td></tr>'
                           . '<tr><td>Nedoručeno / odmítnuto / vrací se</td><td>beze změny <span class="fs-muted">(e-mail jen vám, zákazníkovi nic)</span></td></tr>'
                           . '<tr><td>Balík dorazil zpět do skladu</td><td>→ Stav po vrácení</td></tr>'
                           . '</tbody></table>'
-                          . '<p class="fs-muted">Kódy WMS: hotovo <code>ok</code>; dopravce <code>arr pfd dep rfp att cus</code>; doručeno <code>del</code>; problém s doručením <code>rej pb ret</code>; zpět ve skladu <code>rpa</code>; beze změny <code>rpd can</code>.</p>'
+                          . '<p class="fs-muted">Kódy WMS: hotovo <code>ok</code>; dopravce <code>arr pfd dep att cus</code>; k vyzvednutí <code>rfp</code>; doručeno <code>del</code>; problém s doručením <code>rej pb ret</code>; zpět ve skladu <code>rpa</code>; beze změny <code>rpd can</code>.</p>'
                           . '</details>',
                 'id'   => 'flash_shipping_sync_title',
             ],
