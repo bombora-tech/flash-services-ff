@@ -90,12 +90,8 @@ class Flash_Services_Order_Column
                 return [ 'missing', 'dismiss', sprintf(__('Výdejka %s ve WMS není (byla odeslaná, pak smazaná). Automaticky se znovu nepošle.', 'flash-services'), $number) . $checked ];
             }
 
-            $problem = (string)$order->get_meta(Flash_Services_Order_Sync::META_PROBLEM, true);
-
-            if ( '' !== $problem ) {
-                $code = (string)substr((string)strrchr($problem, '|'), 1);
-
-                return [ 'missing', 'flag', sprintf(__('Problém s doručením: %1$s (výdejka %2$s). Ověřte zásilku u dopravce.', 'flash-services'), Flash_Services_Admin::WMS_STATUS_LABELS[$code] ?? $code, $number) . $checked ];
+            if ( '' !== (string)$order->get_meta(Flash_Services_Order_Sync::META_PROBLEM, true) && $order->has_status([ 'arrival-shipment', 'to_pick' ]) ) {
+                return [ 'missing', 'flag', sprintf(__('DPD: zásilka nejspíš čeká na výdejním místě (výdejka %s). Další stav plugin nastaví sám.', 'flash-services'), $number) . $checked ];
             }
 
             $code  = (string)$order->get_meta(Flash_Services_Order_Sync::META_WMS_STATUS, true);

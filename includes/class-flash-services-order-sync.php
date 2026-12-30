@@ -24,7 +24,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     public const META_WMS_MISSING         = '_flash_wms_missing';
     /** WMS sales order number this order follows (re-shipments use e.g. "80747-2"). */
     public const META_WMS_NUMBER          = '_flash_wms_number';
-    /** Delivery problem already reported to the shop, "<WMS number>|<code>". */
+    /** Unclear return of a DPD parcel, "<WMS number>|<code>|<time first seen>". */
     public const META_PROBLEM             = '_flash_wms_delivery_problem';
     /** WMS number whose final outcome (delivered / returned) was already applied to the order. */
     public const META_FINAL_NUMBER        = '_flash_wms_final_number';
@@ -67,19 +67,19 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     private $delivered_statuses = [ 'del', 'delivered' ];
 
     /**
-     * The parcel is physically back in the warehouse → "Vráceno na sklad" (status chosen in the settings).
-     * rpa = Reverse packet arrived.
+     * The parcel is on its way back or already back → "Vráceno na sklad" (status chosen in the settings).
+     * rej = Rejected, pb = Posted back, ret = Returned, rpa = Reverse packet arrived.
+     * Exception: "pb" of DPD, see is_unclear_return().
      */
-    private $returned_statuses = [ 'rpa' ];
+    private $returned_statuses = [ 'rej', 'pb', 'ret', 'rpa', 'returned', 'rejected' ];
 
     /**
-     * Delivery problem reported by the carrier: rej = Rejected, pb = Posted back, ret = Returned.
-     *
-     * Carriers (PPL, DPD) report these also when the courier did not reach the customer and the parcel
-     * then waits at a pickup point. The order status, and so the customer e-mails, must not change;
-     * only the shop is notified. The order stays in the sync, so a later delivery is still recorded.
+     * For DPD the WMS reports "pb" also when the parcel only waits at a pickup point (checked against DPD tracking
+     * on 30 Dec 2026: 3 of 4 orders). "pb" of PPL and DHL is a real return. A DPD parcel counts as returned
+     * when "pb" lasts longer than DPD keeps parcels at a pickup point.
      */
-    public const PROBLEM_STATUSES = [ 'rej', 'pb', 'ret', 'returned', 'rejected' ];
+    private const UNCLEAR_RETURN_CODE = 'pb';
+    private const UNCLEAR_RETURN_WAIT = 10 * DAY_IN_SECONDS;
 
     private const STATUS_PACKED     = 'zabaleno';
     private const STATUS_IN_TRANSIT = 'arrival-shipment';
@@ -236,12 +236,12 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         $reshipment_message = '';
 
         // Moved back from "Vráceno na sklad" to e.g. "Na cestě" (not "Zpracovává se"): the same parcel is still on its way.
-        if ( !$order->has_status('processing') && '' !== $this->get_problem_code($remote_data)
+        if ( !$order->has_status('processing') && $this->is_unclear_return($order, $remote_data)
              && $order_number === (string)$order->get_meta(self::META_FINAL_NUMBER, true) ) {
             $order->delete_meta_data(self::META_FINAL_NUMBER);
         }
 
-        if ( ( $this->is_final_remote($remote_data) || '' !== $this->get_problem_code($remote_data) )
+        if ( $this->is_final_remote($remote_data)
              && $order_number === (string)$order->get_meta(self::META_FINAL_NUMBER, true) ) {
             $newer = $this->find_newer_reshipment($base_number, $order_number);
 
@@ -288,7 +288,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         }
 
         $this->update_shipment_meta($order, $remote_data);
-        $this->report_delivery_problem($order, $order_number, $remote_data);
+        $this->track_unclear_return($order, $order_number, $remote_data);
         $status_change = $this->update_wc_order_status($order, $remote_data);
 
         $result['new_status'] = $status_change['new_status'] ?? '';
@@ -296,6 +296,10 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         if ( '' !== $result['new_status'] && $this->is_final_remote($remote_data) ) {
             $order->update_meta_data(self::META_FINAL_NUMBER, $order_number);
             $order->save_meta_data();
+
+            if ( self::get_returned_status() === $result['new_status'] ) {
+                $this->notify_return($order, $order_number);
+            }
         }
 
         return $result;
@@ -353,15 +357,9 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         }
 
         $number = self::get_tracked_number($order, (string)get_option('flash_shipping_order_prefix', ''));
-        $code   = (string)$order->get_meta(self::META_WMS_SHIPPING_STATUS, true);
 
-        // "Vráceno na sklad" → "Na cestě" while the carrier only reported a problem: keep following this parcel.
-        if ( 'processing' !== $to && in_array($code, self::PROBLEM_STATUSES, true) ) {
-            $order->delete_meta_data(self::META_FINAL_NUMBER);
-        } else {
-            $order->update_meta_data(self::META_FINAL_NUMBER, $number);
-        }
-
+        // For an unclear DPD return moved back to e.g. "Na cestě" the next check removes this again.
+        $order->update_meta_data(self::META_FINAL_NUMBER, $number);
         $order->save_meta_data();
     }
 
@@ -429,30 +427,53 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     }
 
     /**
-     * Code of a delivery problem reported by the carrier, otherwise an empty string.
+     * True for a DPD parcel with "pb".
      */
-    private function get_problem_code ( array $data ): string
+    private function has_unclear_code ( WC_Order $order, array $data ): bool
     {
-        foreach ( [ 'shipping_status', 'status' ] as $key ) {
-            $code = $this->normalize_remote_status_key($data[$key] ?? '');
+        $codes = [
+            $this->normalize_remote_status_key($data['shipping_status'] ?? ''),
+            $this->normalize_remote_status_key($data['status'] ?? ''),
+        ];
 
-            if ( in_array($code, self::PROBLEM_STATUSES, true) ) {
-                return $code;
-            }
-        }
-
-        return '';
+        return in_array(self::UNCLEAR_RETURN_CODE, $codes, true) && 'dpd' === $this->order_tracking->detect_carrier_for_order($order);
     }
 
     /**
-     * Order note and e-mail to the shop, once for each WMS number and code. Nothing goes to the customer.
+     * True while such a parcel may only wait at a pickup point; false once the waiting time is over.
      */
-    private function report_delivery_problem ( WC_Order $order, string $order_number, array $data ): void
+    private function is_unclear_return ( WC_Order $order, array $data ): bool
     {
-        $code = $this->is_final_remote($data) ? '' : $this->get_problem_code($data);
+        if ( !$this->has_unclear_code($order, $data) ) {
+            return false;
+        }
 
-        if ( '' === $code ) {
-            if ( '' !== (string)$order->get_meta(self::META_PROBLEM, true) ) {
+        $since = self::get_unclear_since($order);
+
+        return 0 === $since || time() - $since < self::UNCLEAR_RETURN_WAIT;
+    }
+
+    /**
+     * Time when the unclear "pb" was first seen, 0 when there is none.
+     */
+    public static function get_unclear_since ( WC_Order $order ): int
+    {
+        $parts = explode('|', (string)$order->get_meta(self::META_PROBLEM, true));
+
+        // Values saved by 1.9.2 and 1.9.3 have no time.
+        return self::UNCLEAR_RETURN_CODE === ( $parts[1] ?? '' ) ? (int)( $parts[2] ?? 0 ) : 0;
+    }
+
+    /**
+     * Starts or ends the waiting for an unclear DPD return. One order note, no e-mail, nothing to do by hand.
+     */
+    private function track_unclear_return ( WC_Order $order, string $order_number, array $data ): void
+    {
+        $saved = (string)$order->get_meta(self::META_PROBLEM, true);
+
+        // The marker stays after the waiting time is over: it holds the time the decision is based on.
+        if ( !$this->has_unclear_code($order, $data) ) {
+            if ( '' !== $saved ) {
                 $order->delete_meta_data(self::META_PROBLEM);
                 $order->save_meta_data();
             }
@@ -460,31 +481,46 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             return;
         }
 
-        if ( $order_number . '|' . $code === (string)$order->get_meta(self::META_PROBLEM, true) ) {
+        if ( 0 !== self::get_unclear_since($order) && 0 === strpos($saved, $order_number . '|') ) {
             return;
         }
 
-        $order->update_meta_data(self::META_PROBLEM, $order_number . '|' . $code);
+        $order->update_meta_data(self::META_PROBLEM, $order_number . '|' . self::UNCLEAR_RETURN_CODE . '|' . time());
         $order->save_meta_data();
 
-        $text = sprintf(
-            'WMS: dopravce hlásí problém s doručením (kód %1$s, výdejka %2$s). Zásilka může čekat na výdejním místě nebo se vracet. Stav objednávky se nezměnil a zákazník nedostal žádný e-mail. Ověřte zásilku u dopravce; když se opravdu vrátí, nastavte „Vráceno na sklad“ ručně.',
-            $code,
-            $order_number
-        );
+        // Already explained by the note of 1.9.2 / 1.9.3.
+        if ( '' === $saved ) {
+            $order->add_order_note(sprintf(
+                'WMS: kód %1$s u DPD (výdejka %2$s) – zásilka nejspíš čeká na výdejním místě. Stav se zatím nemění a zákazníkovi nic nejde. Doručení i vrácení plugin nastaví sám; když kód vydrží 10 dní, považuje zásilku za vrácenou.',
+                self::UNCLEAR_RETURN_CODE,
+                $order_number
+            ));
+        }
+    }
 
-        $order->add_order_note($text);
-
+    /**
+     * Informs the shop that a parcel is coming back. The status is already set and the customer informed.
+     */
+    private function notify_return ( WC_Order $order, string $order_number ): void
+    {
         $to = trim((string)get_option('flash_shipping_alert_email', ''));
         $to = is_email($to) ? $to : (string)get_option('admin_email');
 
-        if ( '' !== $to ) {
-            wp_mail(
-                $to,
-                sprintf('[%1$s] Objednávka %2$s: problém s doručením', wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES), $order->get_order_number()),
-                $text . "\n\n" . $order->get_edit_order_url()
-            );
+        if ( '' === $to ) {
+            return;
         }
+
+        wp_mail(
+            $to,
+            sprintf('[%1$s] Objednávka %2$s se vrací na sklad', wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES), $order->get_order_number()),
+            sprintf(
+                "Dopravce vrací zásilku s objednávkou %1\$s (výdejka %2\$s). Stav objednávky plugin nastavil sám na „%3\$s“, včetně e-mailu zákazníkovi, pokud je pro tento stav zapnutý.\n\n%4\$s",
+                $order->get_order_number(),
+                $order_number,
+                wc_get_order_status_name($order->get_status()),
+                $order->get_edit_order_url()
+            )
+        );
     }
 
     /**
@@ -644,7 +680,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
     /**
      * Moves the order forward only:
      * Hotovo → Zabaleno, carrier took over → Na cestě, at a pickup point → K vyzvednutí, delivered → Doručeno,
-     * back in the warehouse → Vráceno na sklad. Never backwards. A delivery problem changes nothing.
+     * on its way back or back in the warehouse → Vráceno na sklad. Never backwards.
      */
     private function update_wc_order_status ( WC_Order $order, array $data ): array
     {
@@ -670,12 +706,14 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         $codes  = array_filter([ $shipping_status, $status ]);
         $target = '';
 
+        if ( $this->is_unclear_return($order, $data) ) {
+            return $result; // See track_unclear_return().
+        }
+
         if ( array_intersect($codes, $this->returned_statuses) ) {
             $target = self::get_returned_status();
         } elseif ( array_intersect($codes, $this->delivered_statuses) ) {
             $target = self::get_delivered_status();
-        } elseif ( '' !== $this->get_problem_code($data) ) {
-            return $result; // Reported to the shop, see report_delivery_problem().
         } elseif ( array_intersect($codes, $this->pickup_statuses) ) {
             $has_status = !function_exists('wc_get_order_statuses') || array_key_exists('wc-' . self::STATUS_TO_PICK, wc_get_order_statuses());
             $target     = $has_status ? self::STATUS_TO_PICK : self::STATUS_IN_TRANSIT;
@@ -686,7 +724,7 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
         }
 
         if ( '' !== $shipping_status && 'rpd' !== $shipping_status && 'can' !== $shipping_status
-             && !array_intersect([ $shipping_status ], array_merge(self::PROBLEM_STATUSES, $this->returned_statuses, $this->delivered_statuses, $this->pickup_statuses, $this->carrier_statuses)) ) {
+             && !array_intersect([ $shipping_status ], array_merge($this->returned_statuses, $this->delivered_statuses, $this->pickup_statuses, $this->carrier_statuses)) ) {
             $this->log(
                 'info',
                 'Unmapped WMS delivery status.',

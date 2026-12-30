@@ -45,7 +45,7 @@ Ověření po úpravách pluginu. Nejlépe na stagingu se zapnutým Dev režimem
 
 - [ ] Druhá synchronizace beze změny ve WMS: „Naposledy upraveno“ u objednávky se nezmění a v logu `webhooks-delivery` nepřibude `order.updated`.
 
-- [ ] WMS vrátí `rej`, `pb` nebo `ret` → stav zůstane Na cestě, zákazník bez e-mailu, upozornění provozovateli jednou; potom `del` → stav po doručení; `rpa` → Vráceno na sklad.
+- [ ] PPL / DHL: `rej`, `pb`, `ret`, `rpa` → Vráceno na sklad, e-mail zákazníkovi i provozovateli jednou. DPD: `pb` → beze změny a bez e-mailu, `del` → stav po doručení, `pb` déle než 10 dní → Vráceno na sklad.
 
 - [ ] WMS vrátí `rfp` → K vyzvednutí, jeden e-mail zákazníkovi se sledovacím číslem; další kontrola nic neposílá; potom `del` → stav po doručení.
 

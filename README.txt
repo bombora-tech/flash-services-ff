@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.9.3
+Stable tag: 1.9.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -82,7 +82,7 @@ Pokud šablona obsahuje i hook `woocommerce_email_order_meta`, použijte jen jed
 * Rámeček Flash WMS v detailu objednávky ukazuje, zda je objednávka odeslaná, případně poslední chybu.
 * Ruční odeslání: Objednávky → označit → Hromadné akce → „Odeslat do WMS“. Objednávka označená jako odeslaná se nejdřív ověří ve WMS a pošle se znovu jen tehdy, když tam chybí.
 * Automaticky se každá objednávka pošle jen jednou. Když ji ve WMS smažete, sama se tam nevrátí – pošlete ji ručně, až bude potřeba.
-* Sloupec WMS v seznamu objednávek: zelená fajfka = ve WMS, oranžová vlaječka = dopravce hlásí problém s doručením, oranžový křížek = byla odeslaná, ale ve WMS teď není, červený vykřičník = odeslání selhalo, hodiny = čeká na odeslání, pomlčka = neodesláno. Číslo -2, -3… vedle ikony = objednávka byla odeslaná znovu, ikona platí pro tuto poslední výdejku. Podrobnosti se ukážou po najetí myší. Stav odpovídá poslední kontrole (každých 15 minut).
+* Sloupec WMS v seznamu objednávek: zelená fajfka = ve WMS, oranžová vlaječka = zásilka DPD nejspíš čeká na výdejním místě, oranžový křížek = byla odeslaná, ale ve WMS teď není, červený vykřičník = odeslání selhalo, hodiny = čeká na odeslání, pomlčka = neodesláno. Číslo -2, -3… vedle ikony = objednávka byla odeslaná znovu, ikona platí pro tuto poslední výdejku. Podrobnosti se ukážou po najetí myší. Stav odpovídá poslední kontrole (každých 15 minut).
 
 == Odesílání produktů ==
 
@@ -181,6 +181,10 @@ Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachov
 
 == Changelog ==
 
+= 1.9.4 =
+* Vracená zásilka (rej, pb, ret, rpa) přepne objednávku sama na „Vráceno na sklad“, zákazník dostane e-mail a provozovatel informaci. Nic není potřeba nastavovat ručně.
+* Výjimka DPD: kód pb hlásí WMS i u balíku, který čeká na výdejním místě. Stav se proto nemění, dokud nepřijde další kód; když pb vydrží 10 dní, zásilka se považuje za vrácenou.
+
 = 1.9.3 =
 * Zásilka připravená k vyzvednutí (kód WMS rfp) přepne objednávku na „K vyzvednutí“ a zákazník dostane e-mail „Připraveno k vyzvednutí“ se sledovacím číslem. Dřív zůstala na „Na cestě“. Na webu bez tohoto stavu zůstává „Na cestě“.
 
@@ -277,7 +281,7 @@ Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachov
 = 1.4.2 =
 * Automatická synchronizace stavů objednávek z WMS každých 15 minut (Action Scheduler), nezávisle na externím volání endpointu. Lze vypnout v `Flash Shipping > API`.
 * Kontrolují se všechny rozpracované objednávky (Zpracovává se, Zabaleno, Na cestě, K vyzvednutí) bez časového omezení. Doručené a vrácené objednávky z fronty vypadnou, takže na každou otevřenou objednávku dojde řada v každém běhu.
-* Pravidla (jen dopředu): WMS „Hotovo“ (`ok`) → Zabaleno; převzetí dopravcem (`arr`, `pfd`, `dep`, `att`, `cus`) → Na cestě; na výdejním místě (`rfp`) → K vyzvednutí; doručeno (`del`) → stav z nastavení (výchozí Dokončeno); zpět ve skladu (`rpa`) → stav z nastavení (výchozí Vráceno na sklad); problém s doručením (`rej`, `pb`, `ret`) stav nemění, jen upozorní provozovatele. `rpd` (dopravce má jen data) a `can` stav nemění.
+* Pravidla (jen dopředu): WMS „Hotovo“ (`ok`) → Zabaleno; převzetí dopravcem (`arr`, `pfd`, `dep`, `att`, `cus`) → Na cestě; na výdejním místě (`rfp`) → K vyzvednutí; doručeno (`del`) → stav z nastavení (výchozí Dokončeno); vrací se nebo vráceno (`rej`, `pb`, `ret`, `rpa`) → stav z nastavení (výchozí Vráceno na sklad); `pb` u DPD až po 10 dnech. `rpd` (dopravce má jen data) a `can` stav nemění.
 * Synchronizace už nikdy nenastavuje Vráceno (refunded).
 * V detailu objednávky: poslední stav z WMS, čas synchronizace, chyba a tlačítko „Synchronizovat z WMS“.
 
