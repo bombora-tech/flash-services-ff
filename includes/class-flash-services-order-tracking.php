@@ -211,7 +211,7 @@ class Flash_Services_Order_Tracking
     /**
      * Detects the likely carrier from the WooCommerce shipping method title.
      */
-    private function detect_carrier_for_order ( WC_Order $order ): string
+    public function detect_carrier_for_order ( WC_Order $order ): string
     {
         $shipping_values = [ (string)$order->get_shipping_method() ];
 

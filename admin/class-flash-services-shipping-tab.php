@@ -259,10 +259,10 @@ class Flash_Services_Shipping_Tab
                           . '<tr><td>Převzal dopravce</td><td>→ Na cestě <span class="fs-muted">(odejde e-mail se sledováním)</span></td></tr>'
                           . '<tr><td>Připraveno k vyzvednutí</td><td>→ K vyzvednutí <span class="fs-muted">(odejde e-mail zákazníkovi)</span></td></tr>'
                           . '<tr><td>Doručeno</td><td>→ Stav po doručení</td></tr>'
-                          . '<tr><td>Nedoručeno / odmítnuto / vrací se</td><td>beze změny <span class="fs-muted">(e-mail jen vám, zákazníkovi nic)</span></td></tr>'
-                          . '<tr><td>Balík dorazil zpět do skladu</td><td>→ Stav po vrácení</td></tr>'
+                          . '<tr><td>Odmítnuto / vrací se / vráceno</td><td>→ Stav po vrácení <span class="fs-muted">(odejde e-mail zákazníkovi)</span></td></tr>'
+                          . '<tr><td>DPD s kódem pb</td><td>beze změny, nejspíš čeká na výdejním místě; po 10 dnech → Stav po vrácení</td></tr>'
                           . '</tbody></table>'
-                          . '<p class="fs-muted">Kódy WMS: hotovo <code>ok</code>; dopravce <code>arr pfd dep att cus</code>; k vyzvednutí <code>rfp</code>; doručeno <code>del</code>; problém s doručením <code>rej pb ret</code>; zpět ve skladu <code>rpa</code>; beze změny <code>rpd can</code>.</p>'
+                          . '<p class="fs-muted">Kódy WMS: hotovo <code>ok</code>; dopravce <code>arr pfd dep att cus</code>; k vyzvednutí <code>rfp</code>; doručeno <code>del</code>; vrací se / vráceno <code>rej pb ret rpa</code>; beze změny <code>rpd can</code>.</p>'
                           . '</details>',
                 'id'   => 'flash_shipping_sync_title',
             ],
