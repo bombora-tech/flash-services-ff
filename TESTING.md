@@ -49,6 +49,8 @@ Ověření po úpravách pluginu. Nejlépe na stagingu se zapnutým Dev režimem
 
 - [ ] WMS vrátí `rfp` → K vyzvednutí, jeden e-mail zákazníkovi se sledovacím číslem; další kontrola nic neposílá; potom `del` → stav po doručení.
 
+- [ ] Messenger: `ok` + `rpd` → nejdřív Zabaleno, při další kontrole Na cestě, `del` → stav po doručení. PPL / DPD s `rpd` zůstane Zabaleno.
+
 ## Logy
 
 - [ ] Chyba API je v `WooCommerce > Stav > Protokoly`, zdroj `flash-services`, včetně HTTP kódu a hlášky WMS; nejsou tam tokeny.

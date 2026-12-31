@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.9.4
+Stable tag: 1.9.5
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -181,6 +181,9 @@ Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachov
 
 == Changelog ==
 
+= 1.9.5 =
+* Messenger: zabalená objednávka s kódem rpd (dopravce má data) se přepne na „Na cestě“. WMS u Messengeru drží rpd až do dne doručení. U ostatních dopravců rpd stav dál nemění.
+
 = 1.9.4 =
 * Vracená zásilka (rej, pb, ret, rpa) přepne objednávku sama na „Vráceno na sklad“, zákazník dostane e-mail a provozovatel informaci. Nic není potřeba nastavovat ručně.
 * Výjimka DPD: kód pb hlásí WMS i u balíku, který čeká na výdejním místě. Stav se proto nemění, dokud nepřijde další kód; když pb vydrží 10 dní, zásilka se považuje za vrácenou.
@@ -281,7 +284,7 @@ Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachov
 = 1.4.2 =
 * Automatická synchronizace stavů objednávek z WMS každých 15 minut (Action Scheduler), nezávisle na externím volání endpointu. Lze vypnout v `Flash Shipping > API`.
 * Kontrolují se všechny rozpracované objednávky (Zpracovává se, Zabaleno, Na cestě, K vyzvednutí) bez časového omezení. Doručené a vrácené objednávky z fronty vypadnou, takže na každou otevřenou objednávku dojde řada v každém běhu.
-* Pravidla (jen dopředu): WMS „Hotovo“ (`ok`) → Zabaleno; převzetí dopravcem (`arr`, `pfd`, `dep`, `att`, `cus`) → Na cestě; na výdejním místě (`rfp`) → K vyzvednutí; doručeno (`del`) → stav z nastavení (výchozí Dokončeno); vrací se nebo vráceno (`rej`, `pb`, `ret`, `rpa`) → stav z nastavení (výchozí Vráceno na sklad); `pb` u DPD až po 10 dnech. `rpd` (dopravce má jen data) a `can` stav nemění.
+* Pravidla (jen dopředu): WMS „Hotovo“ (`ok`) → Zabaleno; převzetí dopravcem (`arr`, `pfd`, `dep`, `att`, `cus`) → Na cestě; na výdejním místě (`rfp`) → K vyzvednutí; doručeno (`del`) → stav z nastavení (výchozí Dokončeno); vrací se nebo vráceno (`rej`, `pb`, `ret`, `rpa`) → stav z nastavení (výchozí Vráceno na sklad); `pb` u DPD až po 10 dnech. `rpd` (dopravce má jen data) a `can` stav nemění; jen u Messengeru `rpd` → Na cestě.
 * Synchronizace už nikdy nenastavuje Vráceno (refunded).
 * V detailu objednávky: poslední stav z WMS, čas synchronizace, chyba a tlačítko „Synchronizovat z WMS“.
 
