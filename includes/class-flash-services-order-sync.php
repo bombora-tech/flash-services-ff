@@ -719,6 +719,11 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
             $target     = $has_status ? self::STATUS_TO_PICK : self::STATUS_IN_TRANSIT;
         } elseif ( array_intersect($codes, $this->carrier_statuses) ) {
             $target = self::STATUS_IN_TRANSIT;
+        } elseif ( 'rpd' === $shipping_status && self::STATUS_PACKED === $old_status && in_array($status, $this->done_status_aliases, true)
+                   && 'messenger' === $this->order_tracking->detect_carrier_for_order($order) ) {
+            // Messenger keeps "rpd" in the WMS until the delivery day although the courier already has the parcel.
+            // Only from "Zabaleno", so the customer first gets the e-mail about packing.
+            $target = self::STATUS_IN_TRANSIT;
         } elseif ( in_array($status, $this->done_status_aliases, true) ) {
             $target = self::STATUS_PACKED;
         }

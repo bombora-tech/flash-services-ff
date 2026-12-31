@@ -262,7 +262,7 @@ class Flash_Services_Shipping_Tab
                           . '<tr><td>Odmítnuto / vrací se / vráceno</td><td>→ Stav po vrácení <span class="fs-muted">(odejde e-mail zákazníkovi)</span></td></tr>'
                           . '<tr><td>DPD s kódem pb</td><td>beze změny, nejspíš čeká na výdejním místě; po 10 dnech → Stav po vrácení</td></tr>'
                           . '</tbody></table>'
-                          . '<p class="fs-muted">Kódy WMS: hotovo <code>ok</code>; dopravce <code>arr pfd dep att cus</code>; k vyzvednutí <code>rfp</code>; doručeno <code>del</code>; vrací se / vráceno <code>rej pb ret rpa</code>; beze změny <code>rpd can</code>.</p>'
+                          . '<p class="fs-muted">Kódy WMS: hotovo <code>ok</code>; dopravce <code>arr pfd dep att cus</code>; k vyzvednutí <code>rfp</code>; doručeno <code>del</code>; vrací se / vráceno <code>rej pb ret rpa</code>; beze změny <code>rpd can</code> (jen u Messengeru <code>rpd</code> → Na cestě).</p>'
                           . '</details>',
                 'id'   => 'flash_shipping_sync_title',
             ],
