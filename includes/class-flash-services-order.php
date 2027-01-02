@@ -233,7 +233,7 @@ class Flash_Services_Order extends Flash_Services_Connector
     {
         $order = wc_get_order($order_id);
 
-        if ( !$order || self::was_sent($order) ) {
+        if ( !$order || self::was_sent($order) || '' !== Flash_Services_B2B::get_hold_reason($order) ) {
             return;
         }
 
@@ -298,7 +298,7 @@ class Flash_Services_Order extends Flash_Services_Connector
         $attempt = max(1, (int)$attempt);
         $order   = wc_get_order($order_id);
 
-        if ( !$order || self::was_sent($order) ) {
+        if ( !$order || self::was_sent($order) || '' !== Flash_Services_B2B::get_hold_reason($order) ) {
             return;
         }
 
@@ -358,6 +358,16 @@ class Flash_Services_Order extends Flash_Services_Connector
             return [
                     'result'  => 'Success',
                     'message' => __('Objednávka už byla odeslána do WMS.', 'flash-services'),
+            ];
+        }
+
+        // Also for sending by hand: spirits must never get to the VonTom warehouse.
+        $hold = Flash_Services_B2B::get_hold_reason($order);
+
+        if ( '' !== $hold ) {
+            return [
+                    'result'  => 'Error',
+                    'message' => Flash_Services_B2B::get_hold_message($hold),
             ];
         }
 

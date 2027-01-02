@@ -131,6 +131,12 @@ class Flash_Services_Admin
             echo '<p class="fs-order-box__error">' . esc_html( $send_error ) . '</p>';
         }
 
+        $hold = $is_sent ? '' : Flash_Services_B2B::get_hold_reason( $order );
+
+        if ( '' !== $hold ) {
+            echo '<p class="description">' . esc_html( Flash_Services_B2B::get_hold_message( $hold ) ) . '</p>';
+        }
+
         if ( $is_missing ) {
             echo '<p class="description">' . esc_html__( 'Objednávka už byla odeslaná, ale ve WMS teď není. Automaticky se znovu nepošle. Až ji budete chtít ve skladu, klikněte na „Odeslat do WMS“.', 'flash-services' ) . '</p>';
         }
@@ -153,7 +159,7 @@ class Flash_Services_Admin
 
             echo '<p class="fs-order-box__actions">';
 
-            if ( ( ! $is_sent || $is_missing ) && current_user_can( 'manage_woocommerce' ) ) {
+            if ( ( ! $is_sent || $is_missing ) && '' === $hold && current_user_can( 'manage_woocommerce' ) ) {
                 $send_url = wp_nonce_url(
                     admin_url( 'admin-post.php?action=flash_services_send_order&order_id=' . $order->get_id() ),
                     'flash_services_send_order_' . $order->get_id()

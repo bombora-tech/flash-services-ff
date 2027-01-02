@@ -159,6 +159,7 @@ class Flash_Services
          *  Processing order data
          * of the plugin.
          */
+        require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-b2b.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-order.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-order-sync.php';
         require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-flash-services-sync-scheduler.php';
