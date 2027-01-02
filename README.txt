@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.4
-Stable tag: 1.10.0
+Stable tag: 1.11.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -180,6 +180,10 @@ Token je nutný i při přepnutí repozitáře na soukromý:
 Složka pluginu na serveru (např. `flash-services2`) se při aktualizaci zachová.
 
 == Changelog ==
+
+= 1.11.0 =
+* Velkoobchod (Bombora B2B Agent): dopravce se vybírá u objednávky. Když doprava nemá v nastavení přiřazený typ z WMS (obecná „Doprava“), objednávka počká, v rámečku Flash WMS vyberete dopravce a kliknete na „Odeslat do WMS“. Dřív to plugin hlásil jako chybu a e-mail opakoval po 6 hodinách; teď přijde jedno upozornění.
+* Ostatních e-shopů se změna netýká, doprava bez přiřazeného typu je tam dál chyba.
 
 = 1.10.0 =
 * Velkoobchod (Bombora B2B Agent): objednávky lihovin pro S & V STOCK se do WMS VonTom nikdy neposílají, ani ručně. Objednávka s neoddělenými lihovinami počká na rozdělení, zbytek se pak odešle sám. Na čekající objednávku přijde jeden e-mail.

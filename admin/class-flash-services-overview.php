@@ -167,6 +167,10 @@ class Flash_Services_Overview
         $pending = self::count_pending_sends();
         $failed  = self::get_failed_orders();
         $overdue = Flash_Services_Guard::get_overdue_orders();
+        $waiting = Flash_Services_Guard::get_orders_on_hold(Flash_Services_B2B::HOLD_CARRIER);
+
+        // Orders waiting for a person are not failures, even when an older attempt left an error.
+        $failed = array_values(array_filter($failed, static fn( $order ) => '' === Flash_Services_B2B::get_hold_reason($order)));
 
         // Waiting too long is a problem even when no attempt has failed yet.
         foreach ( $overdue as $order ) {
@@ -183,9 +187,9 @@ class Flash_Services_Overview
 
         self::row(__('Čeká ve frontě', 'flash-services'), esc_html((string)$pending));
 
-        if ( empty($failed) ) {
+        if ( empty($failed) && empty($waiting) ) {
             echo '<p class="fs-muted">' . esc_html__('Všechny objednávky ve stavu Zpracovává se jsou odeslané do skladu, nebo se právě odesílají.', 'flash-services') . '</p>';
-        } else {
+        } elseif ( !empty($failed) ) {
             echo '<p class="fs-card__subtitle">' . esc_html__('Neodeslané objednávky', 'flash-services') . '</p><ul class="fs-list">';
 
             foreach ( array_slice($failed, 0, 6) as $order ) {
@@ -198,6 +202,16 @@ class Flash_Services_Overview
             }
 
             echo '</ul><p class="fs-muted">' . esc_html__('Po opravě: Objednávky → označit → Hromadné akce → Odeslat do WMS.', 'flash-services') . '</p>';
+        }
+
+        if ( !empty($waiting) ) {
+            echo '<p class="fs-card__subtitle">' . esc_html__('Čeká na výběr dopravce', 'flash-services') . '</p><ul class="fs-list">';
+
+            foreach ( $waiting as $order ) {
+                printf('<li><a href="%1$s">#%2$s</a></li>', esc_url($order->get_edit_order_url()), esc_html($order->get_order_number()));
+            }
+
+            echo '</ul>';
         }
 
         $last_guard = (int)get_option(Flash_Services_Guard::LAST_CHECK, 0);

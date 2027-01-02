@@ -53,6 +53,8 @@ Ověření po úpravách pluginu. Nejlépe na stagingu se zapnutým Dev režimem
 
 - [ ] Velkoobchod: objednávka s vínem a lihovinami → čeká; po oddělení lihovin se odešle jen víno; objednávka S & V STOCK se neodešle ani tlačítkem.
 
+- [ ] Velkoobchod: objednávka s obecnou „Doprava“ bez typu z WMS → čeká, jeden e-mail; po výběru dopravce a kliknutí na „Odeslat do WMS“ je ve WMS s tímto dopravcem. Hromadné odeslání bez výběru ji neodešle. Na maloobchodu zůstává doprava bez typu chybou.
+
 ## Logy
 
 - [ ] Chyba API je v `WooCommerce > Stav > Protokoly`, zdroj `flash-services`, včetně HTTP kódu a hlášky WMS; nejsou tam tokeny.
