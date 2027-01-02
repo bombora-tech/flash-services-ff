@@ -51,6 +51,8 @@ Ověření po úpravách pluginu. Nejlépe na stagingu se zapnutým Dev režimem
 
 - [ ] Messenger: `ok` + `rpd` → nejdřív Zabaleno, při další kontrole Na cestě, `del` → stav po doručení. PPL / DPD s `rpd` zůstane Zabaleno.
 
+- [ ] Velkoobchod: objednávka s vínem a lihovinami → čeká; po oddělení lihovin se odešle jen víno; objednávka S & V STOCK se neodešle ani tlačítkem.
+
 ## Logy
 
 - [ ] Chyba API je v `WooCommerce > Stav > Protokoly`, zdroj `flash-services`, včetně HTTP kódu a hlášky WMS; nejsou tam tokeny.

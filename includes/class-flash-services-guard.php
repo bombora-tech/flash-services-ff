@@ -200,7 +200,7 @@ class Flash_Services_Guard
                     return false;
                 }
 
-                if ( !self::needs_warehouse($order) ) {
+                if ( !self::needs_warehouse($order) || '' !== Flash_Services_B2B::get_hold_reason($order) ) {
                     return false;
                 }
 
@@ -298,6 +298,14 @@ class Flash_Services_Guard
 
         $has_unsent = !empty($lines);
 
+        foreach ( self::get_orders_to_split() as $order ) {
+            $lines[$order->get_id()] = sprintf(
+                "Objednávka %1\$s – čeká na oddělení lihovin pro S & V STOCK. Po rozdělení se zbytek odešle do skladu sám.\n%2\$s",
+                $order->get_order_number(),
+                $order->get_edit_order_url()
+            );
+        }
+
         foreach ( self::get_missing_in_wms() as $order ) {
             $lines[$order->get_id()] = sprintf(
                 "Objednávka %1\$s – už byla odeslaná, ale výdejka %2\$s ve WMS teď není. Automaticky se znovu nepošle; až ji budete chtít ve skladu, odešlete ji ručně.\n%3\$s",
@@ -335,6 +343,33 @@ class Flash_Services_Guard
             sprintf('[%1$s] Pozor: %2$d objednávek není ve skladu', wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES), count($lines)),
             implode("\n\n", $lines) . "\n\nObjednávky, které ve skladu ještě nikdy nebyly, plugin dál zkouší odeslat sám. Přehled: " . admin_url('admin.php?page=flash-wms')
         );
+    }
+
+    /**
+     * Wholesale orders which wait for splitting off the spirits. Reported once.
+     *
+     * @return WC_Order[]
+     */
+    private static function get_orders_to_split (): array
+    {
+        if ( !class_exists('ZG_B2B_SV_Stock') ) {
+            return [];
+        }
+
+        $orders = wc_get_orders([
+            'type'         => 'shop_order',
+            'limit'        => -1,
+            'status'       => [ 'wc-processing' ],
+            'date_created' => '>' . ( time() - 60 * DAY_IN_SECONDS ),
+        ]);
+
+        return array_values(array_filter(
+            is_array($orders) ? $orders : [],
+            static fn( $order ) => $order instanceof WC_Order
+                && !Flash_Services_Order::was_sent($order)
+                && Flash_Services_B2B::HOLD_SPLIT === Flash_Services_B2B::get_hold_reason($order)
+                && time() - self::get_ready_time($order) >= self::ALERT_AFTER
+        ));
     }
 
     /**

@@ -613,6 +613,15 @@ class Flash_Services_Order_Sync extends Flash_Services_Connector
 
         $order_ids = array_values(array_filter(array_map('absint', wc_get_orders($args))));
         $order_ids = array_values(array_unique(array_merge($order_ids, $this->get_sent_on_hold_ids())));
+
+        // Wholesale: spirits shipped by S & V STOCK are not in this WMS.
+        if ( class_exists('ZG_B2B_SV_Stock') ) {
+            $order_ids = array_values(array_filter($order_ids, static function ( $order_id ) {
+                $order = wc_get_order($order_id);
+
+                return $order instanceof WC_Order && Flash_Services_B2B::HOLD_SV !== Flash_Services_B2B::get_hold_reason($order);
+            }));
+        }
         $run_id    = strtolower(wp_generate_password(20, false, false));
 
         set_transient(self::SNAPSHOT_TRANSIENT_PREFIX . $run_id, $order_ids, self::SNAPSHOT_LIFETIME);

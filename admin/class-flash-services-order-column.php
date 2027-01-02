@@ -100,6 +100,12 @@ class Flash_Services_Order_Column
             return [ 'ok', 'yes-alt', sprintf(__('Ve WMS: výdejka %s', 'flash-services'), $number) . ( '' !== $label ? ' – ' . $label : '' ) . '.' . $checked ];
         }
 
+        $hold = $order->has_status([ 'cancelled', 'refunded', 'failed' ]) ? '' : Flash_Services_B2B::get_hold_reason($order);
+
+        if ( '' !== $hold ) {
+            return [ Flash_Services_B2B::HOLD_SPLIT === $hold ? 'missing' : 'none', Flash_Services_B2B::HOLD_SPLIT === $hold ? 'randomize' : 'minus', Flash_Services_B2B::get_hold_message($hold) ];
+        }
+
         $error = (string)$order->get_meta(Flash_Services_Order::META_SEND_ERROR, true);
 
         if ( '' !== $error && $order->has_status([ 'processing', 'on-hold' ]) ) {
