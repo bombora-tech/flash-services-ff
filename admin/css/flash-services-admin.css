@@ -162,6 +162,9 @@
 .fs-order-box__flash { margin: 0 0 8px !important; font-weight: 600; }
 .fs-order-box__flash--ok { color: #00a32a; }
 .fs-order-box__flash--bad { color: #b32d2e; }
+.fs-order-box__carrier { margin: 10px 0 0 !important; }
+.fs-order-box__carrier label { display: block; margin-bottom: 4px; }
+.fs-order-box__carrier select { width: 100%; }
 .fs-order-box__actions { margin: 10px 0 0 !important; }
 .fs-order-box__more { margin-top: 10px; border-top: 1px solid #f0f0f1; padding-top: 8px; }
 .fs-order-box__more summary { cursor: pointer; color: #646970; }

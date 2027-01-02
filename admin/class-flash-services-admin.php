@@ -108,10 +108,15 @@ class Flash_Services_Admin
 
         $is_missing      = $is_sent && '' !== (string) $order->get_meta( Flash_Services_Order_Sync::META_WMS_MISSING, true );
 
+        $hold            = $is_sent && ! $is_missing ? '' : Flash_Services_B2B::get_hold_reason( $order );
+        $needs_carrier   = Flash_Services_B2B::HOLD_CARRIER === $hold;
+
         if ( $is_missing ) {
             $pill = '<span class="fs-pill fs-pill--warn">' . esc_html__( 'Ve WMS není', 'flash-services' ) . '</span>';
         } elseif ( $is_sent ) {
             $pill = '<span class="fs-pill fs-pill--ok">' . esc_html__( 'Ve skladu', 'flash-services' ) . '</span>';
+        } elseif ( $needs_carrier ) {
+            $pill = '<span class="fs-pill fs-pill--warn">' . esc_html__( 'Vyberte dopravce', 'flash-services' ) . '</span>';
         } elseif ( '' !== $send_error ) {
             $pill = '<span class="fs-pill fs-pill--bad">' . esc_html__( 'Neodesláno', 'flash-services' ) . '</span>';
         } else {
@@ -127,13 +132,11 @@ class Flash_Services_Admin
             echo '<p class="fs-order-box__flash fs-order-box__flash--bad">' . esc_html__( 'Stav se nepodařilo načíst.', 'flash-services' ) . '</p>';
         }
 
-        if ( ! $is_sent && '' !== $send_error ) {
+        if ( ! $is_sent && ! $needs_carrier && '' !== $send_error ) {
             echo '<p class="fs-order-box__error">' . esc_html( $send_error ) . '</p>';
         }
 
-        $hold = $is_sent ? '' : Flash_Services_B2B::get_hold_reason( $order );
-
-        if ( '' !== $hold ) {
+        if ( '' !== $hold && ! $needs_carrier ) {
             echo '<p class="description">' . esc_html( Flash_Services_B2B::get_hold_message( $hold ) ) . '</p>';
         }
 
@@ -157,15 +160,25 @@ class Flash_Services_Admin
                 'flash_services_sync_order_' . $order->get_id()
             );
 
+            $can_send    = ( ! $is_sent || $is_missing ) && ( '' === $hold || $needs_carrier ) && current_user_can( 'manage_woocommerce' );
+            $pick_option = $can_send && Flash_Services_B2B::is_wholesale_shop();
+
+            if ( $pick_option ) {
+                $this->render_carrier_select( $order );
+            }
+
             echo '<p class="fs-order-box__actions">';
 
-            if ( ( ! $is_sent || $is_missing ) && '' === $hold && current_user_can( 'manage_woocommerce' ) ) {
+            if ( $can_send ) {
                 $send_url = wp_nonce_url(
                     admin_url( 'admin-post.php?action=flash_services_send_order&order_id=' . $order->get_id() ),
                     'flash_services_send_order_' . $order->get_id()
                 );
 
-                echo '<a class="button button-small button-primary" href="' . esc_url( $send_url ) . '">'
+                // The box is inside the order form, so the chosen carrier is added to the link.
+                $onclick = "var s=document.getElementById('flash_wms_carrier');if(!s.value){window.alert(" . wp_json_encode( __( 'Nejdřív vyberte dopravce.', 'flash-services' ) ) . ");s.focus();return false;}this.href+='&wms_carrier='+encodeURIComponent(s.value);";
+
+                echo '<a class="button button-small button-primary" href="' . esc_url( $send_url ) . '"' . ( $pick_option ? ' onclick="' . esc_attr( $onclick ) . '"' : '' ) . '>'
                      . esc_html__( 'Odeslat do WMS', 'flash-services' ) . '</a> ';
             }
 
@@ -219,6 +232,31 @@ class Flash_Services_Admin
         ) . '</span></details>';
 
         echo '</div>';
+    }
+
+    /**
+     * Wholesale shop: choice of the WMS carrier for this order.
+     */
+    private function render_carrier_select( WC_Order $order ): void {
+        $types    = get_option( 'flash_shipping_types', [] );
+        $selected = Flash_Services_Order::get_carrier_id( $order );
+
+        echo '<p class="fs-order-box__carrier"><label for="flash_wms_carrier">' . esc_html__( 'Dopravce', 'flash-services' ) . '</label>';
+        echo '<select id="flash_wms_carrier"><option value="">' . esc_html__( 'Vyberte dopravce', 'flash-services' ) . '</option>';
+
+        foreach ( is_array( $types ) ? $types : [] as $type ) {
+            if ( is_array( $type ) && isset( $type['id'], $type['name'] ) ) {
+                echo '<option value="' . esc_attr( $type['id'] ) . '"' . selected( (string) $type['id'], $selected, false ) . '>' . esc_html( $type['name'] ) . '</option>';
+            }
+        }
+
+        echo '</select>';
+
+        if ( empty( $types ) ) {
+            echo ' <a href="' . esc_url( admin_url( 'admin.php?page=flash-wms&section=shipping' ) ) . '">' . esc_html__( 'Nejdřív načtěte typy doprav z WMS', 'flash-services' ) . '</a>';
+        }
+
+        echo '</p>';
     }
 
     /**

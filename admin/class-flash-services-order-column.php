@@ -103,7 +103,19 @@ class Flash_Services_Order_Column
         $hold = $order->has_status([ 'cancelled', 'refunded', 'failed' ]) ? '' : Flash_Services_B2B::get_hold_reason($order);
 
         if ( '' !== $hold ) {
-            return [ Flash_Services_B2B::HOLD_SPLIT === $hold ? 'missing' : 'none', Flash_Services_B2B::HOLD_SPLIT === $hold ? 'randomize' : 'minus', Flash_Services_B2B::get_hold_message($hold) ];
+            $icons = [
+                Flash_Services_B2B::HOLD_SPLIT   => [ 'missing', 'randomize' ],
+                Flash_Services_B2B::HOLD_CARRIER => [ 'missing', 'car' ],
+            ];
+
+            [ $state, $icon ] = $icons[$hold] ?? [ 'none', 'minus' ];
+
+            // Waiting for the carrier matters only for orders that are to be shipped.
+            if ( Flash_Services_B2B::HOLD_CARRIER !== $hold || $order->has_status([ 'processing', 'on-hold' ]) ) {
+                return [ $state, $icon, Flash_Services_B2B::get_hold_message($hold) ];
+            }
+
+            return [ 'none', 'minus', __('Do WMS neodesláno.', 'flash-services') ];
         }
 
         $error = (string)$order->get_meta(Flash_Services_Order::META_SEND_ERROR, true);

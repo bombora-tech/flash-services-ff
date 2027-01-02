@@ -221,8 +221,26 @@ class Flash_Services_Order extends Flash_Services_Connector
             wp_die(esc_html__('Objednávka nebyla nalezena.', 'flash-services'), 404);
         }
 
+        $this->save_chosen_carrier($order, isset($_GET['wms_carrier']) ? sanitize_text_field(wp_unslash($_GET['wms_carrier'])) : '');
+
         wp_safe_redirect($this->handle_bulk_action($order->get_edit_order_url(), self::BULK_ACTION, [ $order_id ]));
         exit;
+    }
+
+    /**
+     * Wholesale shop: stores the WMS carrier chosen in the Flash WMS box. Unknown IDs are ignored.
+     */
+    private function save_chosen_carrier ( WC_Order $order, string $carrier_id ): void
+    {
+        $type = '' !== $carrier_id && Flash_Services_B2B::is_wholesale_shop() ? self::find_shipping_type($carrier_id) : [];
+
+        if ( empty($type) || $carrier_id === (string)$order->get_meta(Flash_Services_B2B::META_CARRIER, true) ) {
+            return;
+        }
+
+        $order->update_meta_data(Flash_Services_B2B::META_CARRIER, $carrier_id);
+        $order->save_meta_data();
+        $order->add_order_note(sprintf('WMS: vybraný dopravce %s.', $type['name']), 0, true);
     }
 
     /**
@@ -944,33 +962,66 @@ class Flash_Services_Order extends Flash_Services_Connector
      */
     private function get_shipping_method ( $order ): array
     {
-        $woo_method = $this->get_shipping_method_id($order);
-        if ( empty($woo_method) ) {
+        $woo_method = self::get_shipping_method_id($order);
+        $type       = self::resolve_shipping_type($order, $woo_method);
+
+        // A carrier chosen by hand is enough even when the order has no shipping line.
+        if ( empty($woo_method) && empty($type) ) {
             return [];
         }
 
-        $flash_id         = get_option('flash_shipping_id_' . $woo_method['id'], null);
-        $shipping_methods = get_option('flash_shipping_types', []);
+        return [
+                'id'                 => $type['id'] ?? null,
+                'name'               => $type['name'] ?? '',
+                'shipping_method_id' => $woo_method['id'] ?? '',
+                'shipping_method'    => $woo_method['method'] ?? '',
+                'shipping_item'      => $woo_method['item'] ?? null,
+        ];
+    }
 
-        foreach ( $shipping_methods as $shipping_method ) {
-            if ( $shipping_method['id'] == $flash_id ) {
-                return [
-                        'id'                 => $shipping_method['id'],
-                        'name'               => $shipping_method['name'],
-                        'shipping_method_id' => $woo_method['id'],
-                        'shipping_method'    => $woo_method['method'],
-                        'shipping_item'      => $woo_method['item'],
-                ];
+    /**
+     * True when the WMS carrier of the order is known (chosen by hand or set for the shipping method).
+     */
+    public static function has_carrier ( WC_Order $order ): bool
+    {
+        return '' !== self::get_carrier_id($order);
+    }
+
+    /** ID of the WMS shipping type used for the order, an empty string when there is none. */
+    public static function get_carrier_id ( WC_Order $order ): string
+    {
+        return (string)( self::resolve_shipping_type($order, self::get_shipping_method_id($order))['id'] ?? '' );
+    }
+
+    /**
+     * WMS shipping type: on the wholesale shop first the one chosen for the order, then the one from the settings.
+     *
+     * @return array{id?:string, name?:string}
+     */
+    private static function resolve_shipping_type ( $order, array $woo_method ): array
+    {
+        if ( Flash_Services_B2B::is_wholesale_shop() ) {
+            $chosen = self::find_shipping_type((string)$order->get_meta(Flash_Services_B2B::META_CARRIER, true));
+
+            if ( !empty($chosen) ) {
+                return $chosen;
             }
         }
 
-        return [
-                'id'                 => null,
-                'name'               => '',
-                'shipping_method_id' => $woo_method['id'],
-                'shipping_method'    => $woo_method['method'],
-                'shipping_item'      => $woo_method['item'],
-        ];
+        return empty($woo_method) ? [] : self::find_shipping_type((string)get_option('flash_shipping_id_' . $woo_method['id'], ''));
+    }
+
+    private static function find_shipping_type ( string $type_id ): array
+    {
+        $types = get_option('flash_shipping_types', []);
+
+        foreach ( '' !== $type_id && is_array($types) ? $types : [] as $type ) {
+            if ( is_array($type) && isset($type['id'], $type['name']) && (string)$type['id'] === $type_id ) {
+                return $type;
+            }
+        }
+
+        return [];
     }
 
     /**
@@ -983,7 +1034,7 @@ class Flash_Services_Order extends Flash_Services_Connector
      * @return array string that contains the ID of the first shipping method in the order.
      */
 
-    private function get_shipping_method_id ( $order ): array
+    private static function get_shipping_method_id ( $order ): array
     {
         $shipping_methods = $order->get_shipping_methods();
 

@@ -298,9 +298,19 @@ class Flash_Services_Guard
 
         $has_unsent = !empty($lines);
 
-        foreach ( self::get_orders_to_split() as $order ) {
+        $carrier_orders = self::get_orders_on_hold(Flash_Services_B2B::HOLD_CARRIER, self::ALERT_AFTER);
+
+        foreach ( $carrier_orders as $order ) {
             $lines[$order->get_id()] = sprintf(
-                "Objednávka %1\$s – čeká na oddělení lihovin pro S & V STOCK. Po rozdělení se zbytek odešle do skladu sám.\n%2\$s",
+                "Objednávka %1\$s – čeká na výběr dopravce. Vyberte ho v objednávce v rámečku Flash WMS a odešlete ji do skladu.\n%2\$s",
+                $order->get_order_number(),
+                $order->get_edit_order_url()
+            );
+        }
+
+        foreach ( self::get_orders_on_hold(Flash_Services_B2B::HOLD_SPLIT, self::ALERT_AFTER) as $order ) {
+            $lines[$order->get_id()] = sprintf(
+                "Objednávka %1\$s – čeká na oddělení lihovin pro S & V STOCK. Po rozdělení se zbytek odešle do skladu sám (nebo po výběru dopravce).\n%2\$s",
                 $order->get_order_number(),
                 $order->get_edit_order_url()
             );
@@ -338,21 +348,28 @@ class Flash_Services_Guard
             return;
         }
 
+        // Choosing the carrier is normal work on the wholesale shop, not a failure.
+        $subject = count($carrier_orders) === count($lines)
+            ? '[%1$s] Vyberte dopravce – čekající objednávky: %2$d'
+            : '[%1$s] Pozor: %2$d objednávek není ve skladu';
+
         wp_mail(
             $to,
-            sprintf('[%1$s] Pozor: %2$d objednávek není ve skladu', wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES), count($lines)),
-            implode("\n\n", $lines) . "\n\nObjednávky, které ve skladu ještě nikdy nebyly, plugin dál zkouší odeslat sám. Přehled: " . admin_url('admin.php?page=flash-wms')
+            sprintf($subject, wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES), count($lines)),
+            implode("\n\n", $lines) . "\n\n"
+                . ( $has_unsent ? 'Objednávky, které se nepodařilo odeslat, plugin dál zkouší odeslat sám. ' : '' )
+                . 'Přehled: ' . admin_url('admin.php?page=flash-wms')
         );
     }
 
     /**
-     * Wholesale orders which wait for splitting off the spirits. Reported once.
+     * Wholesale orders which wait for a person (splitting off the spirits, choosing the carrier). Reported once.
      *
      * @return WC_Order[]
      */
-    private static function get_orders_to_split (): array
+    public static function get_orders_on_hold ( string $reason, int $min_age = 0 ): array
     {
-        if ( !class_exists('ZG_B2B_SV_Stock') ) {
+        if ( !Flash_Services_B2B::is_wholesale_shop() ) {
             return [];
         }
 
@@ -367,8 +384,9 @@ class Flash_Services_Guard
             is_array($orders) ? $orders : [],
             static fn( $order ) => $order instanceof WC_Order
                 && !Flash_Services_Order::was_sent($order)
-                && Flash_Services_B2B::HOLD_SPLIT === Flash_Services_B2B::get_hold_reason($order)
-                && time() - self::get_ready_time($order) >= self::ALERT_AFTER
+                && self::needs_warehouse($order)
+                && $reason === Flash_Services_B2B::get_hold_reason($order)
+                && time() - self::get_ready_time($order) >= $min_age
         ));
     }
 
